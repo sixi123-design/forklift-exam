@@ -1,4 +1,4 @@
-// Chrome DevTools Protocol 드라이버 — 설치 없이 (node 내장 WebSocket + 설치된 Chrome)
+// Chrome DevTools Protocol 드라이버 — 설치 없이 (node 내장 WebSocket + 설치된 Chrome 또는 Edge)
 import { spawn } from 'node:child_process';
 import { writeFileSync, mkdirSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -6,12 +6,12 @@ import { join } from 'node:path';
 
 const CHROME =
   process.env.CHROME_PATH ??
-  ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe'].find((p) =>
+  ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].find((p) =>
     existsSync(p),
   );
 const PORT = 9333;
-const PROFILE = join(tmpdir(), 'exc-review-profile');
-export const SHOTS = join(tmpdir(), 'exc-review-shots');
+const PROFILE = join(tmpdir(), 'fk-review-profile');
+export const SHOTS = join(tmpdir(), 'fk-review-shots');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
