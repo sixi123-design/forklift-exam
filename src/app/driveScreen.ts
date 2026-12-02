@@ -19,8 +19,9 @@ import { cabGaze } from './cabCamera';
 import { fixedSteps, SIM_DT } from './loop';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
-/** 주행 중 포크 높이 (지면 20~30cm) — 포크 조작은 다음 계획 */
-const TRAVEL_LIFT = 0.25;
+/** 포크 올리고 내리는 속도 (m/s) — 임시: 키보드 I/K만. 레버·유압은 다음 계획(P2) */
+const LIFT_RATE = 0.3;
+const LIFT_MAX = 1.5;
 /** 시선 바뀔 때 따라가는 시간 상수 (s) */
 const GAZE_T = 0.3;
 
@@ -38,6 +39,8 @@ export class DriveScreen {
   private accel: Pedal;
   private keys = new Keys();
   private pad = new Pad();
+  /** 포크 높이 (m). 출발 원위치에선 땅에 내려 둠 (공개문제: 주차보조선에 포크를 내려놓음) */
+  lift = 0;
   private lean = false;
   private chase = false;
   private gaze = { yaw: 0, pitch: -0.15, ex: 0, ey: 0, ez: 0 };
@@ -107,6 +110,7 @@ export class DriveScreen {
     v.input.steerRate = k.steer || -this.pad.lx;
     v.input.accel = Math.max(this.accel.value, k.accel, this.pad.accel);
     v.input.brake = Math.max(this.brake.value, k.brake, this.pad.brake);
+    this.lift = Math.max(0, Math.min(LIFT_MAX, this.lift + k.lift * LIFT_RATE * dt));
     // 시뮬
     this.blend.begin(this, this.cur);
     const r = fixedSteps(this.acc, dt);
@@ -129,7 +133,7 @@ export class DriveScreen {
       this.blend.after(this.cur);
     }
     const b = this.blend.blend(this.cur, this.acc / SIM_DT);
-    this.fork.setPose({ x: b.x, z: b.z, heading: b.heading, steer: b.steer, roll: b.roll, lift: TRAVEL_LIFT, tilt: 0.05, wheel: v.wheelAngle });
+    this.fork.setPose({ x: b.x, z: b.z, heading: b.heading, steer: b.steer, roll: b.roll, lift: this.lift, tilt: this.lift > 0.01 ? 0.05 : 0, wheel: v.wheelAngle });
     this.course.update(dt);
     this.camAt(dt, aspect);
     this.hud(dt);

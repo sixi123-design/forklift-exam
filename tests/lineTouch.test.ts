@@ -27,10 +27,10 @@ test('start pose touches nothing', () => {
   expect(touchedLines(c, v.wheelRects()).size).toBe(0);
 });
 test('wheel on ring outer line detected', () => {
-  // 링 동편 3시 자리, 북쪽을 보고 서서 오른쪽 바퀴 바깥면이 r = 9.4D + 0.05
-  const x = 9.4 * D + 0.05 - FORKLIFT.D / 2;
+  // 링 동편 3시 자리, 북쪽을 보고 서서 오른쪽 바퀴 바깥면이 라인 가운데(r = 9.4D)
+  const x = 9.4 * D - FORKLIFT.D / 2;
   expect(touchedLines(c, rectsOf(x, 0, -Math.PI / 2)).has('ring')).toBe(true);
-  // 곧게 선 차는 링이 휘는 만큼 뒷바퀴(1.65m 뒤)가 라인 쪽으로 약 0.13m 붙는다
+  // 곧게 선 차는 링이 휘는 만큼 뒷바퀴(1.65m 뒤)가 라인 쪽으로 약 0.13m 붙는다 + 라인 반폭 0.075
   expect(touchedLines(c, rectsOf(x - 0.25, 0, -Math.PI / 2)).has('ring')).toBe(false);
 });
 test('swept touch caught at speed', () => {

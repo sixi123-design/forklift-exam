@@ -21,12 +21,12 @@ test('box and opening drivable', () => {
   expect(inDrivable(c, { x: -7 * D, z: 10.6 * D })).toBe(true);
   expect(inDrivable(c, { x: 0, z: 9.35 * D })).toBe(true);
 });
-test('lines lie outside drivable area (inner-edge rule)', () => {
+test('lines lie outside the clear drivable area', () => {
   for (const l of c.lines.filter((l) => !['start', 'parkAux', 'backLine'].includes(l.id))) {
     expect(inDrivable(c, centroid(l.quad))).toBe(false);
   }
 });
-test('boundary lines never reach into the drivable area (안쪽 끝 규칙, 모서리 포함)', () => {
+test('boundary lines never reach into the drivable area (모서리 포함)', () => {
   const bad: string[] = [];
   for (const l of c.lines.filter((l) => !['start', 'parkAux', 'backLine'].includes(l.id))) {
     const m = centroid(l.quad);
@@ -42,20 +42,33 @@ test('every boundary kind is painted', () => {
 });
 test('back line height', () => {
   const zs = c.lines.filter((l) => l.id === 'backLine').flatMap((l) => l.quad.map((q) => q.z));
-  expect(Math.max(...zs)).toBeCloseTo(-Math.sqrt(7.2 ** 2 - 1.1 ** 2) * D, 1);
+  expect((Math.max(...zs) + Math.min(...zs)) / 2).toBeCloseTo(-Math.sqrt(7.2 ** 2 - 1.1 ** 2) * D, 2);
 });
-test('total height 23.4D', () => {
+test('line width as drawn: 0.13D ≈ 15cm (도면 원본 이미지에서 잰 값)', () => {
+  expect(LINE_W).toBeCloseTo(0.15, 2);
+});
+test('total height 23.4D measured line center to line center (도면 치수선이 라인 가운데를 가리킴)', () => {
   const zs = c.lines.flatMap((l) => l.quad.map((q) => q.z));
-  expect(Math.max(...zs) - Math.min(...zs)).toBeCloseTo(23.4 * D + 2 * LINE_W, 1);
+  expect(Math.max(...zs) - Math.min(...zs)).toBeCloseTo(23.4 * D + LINE_W, 2);
 });
-test('start pose sits in park zone facing drum', () => {
+test('lane between line centers is 2.2D, so the clear width is 2.2D − line width', () => {
+  const half = (2.2 * D - LINE_W) / 2;
+  expect(inDrivable(c, { x: 0, z: -5 * D })).toBe(true);
+  expect(inDrivable(c, { x: half - 0.01, z: -5 * D })).toBe(true);
+  expect(inDrivable(c, { x: half + 0.01, z: -5 * D })).toBe(false);
+});
+test('start pose: forks lie across the park-aux line, body inside the park zone (도면·공개문제 3)', () => {
   expect(c.startPose.heading).toBeCloseTo(0);
-  expect(c.startPose.frontAxle.x).toBeGreaterThan(-9 * D);
-  expect(c.startPose.frontAxle.x).toBeLessThan(-5 * D);
+  const tip = c.startPose.frontAxle.x + FORKLIFT.a + FORKLIFT.forkLen;
+  const heel = c.startPose.frontAxle.x + FORKLIFT.a;
+  expect(tip).toBeGreaterThan(-5 * D + LINE_W / 2);
+  expect(heel).toBeLessThan(-5 * D - LINE_W / 2);
+  const rear = c.startPose.frontAxle.x - FORKLIFT.wheelbase - FORKLIFT.rearOverhang;
+  expect(rear).toBeGreaterThan(-9 * D + LINE_W / 2);
 });
 test('drum sits just outside the load line on the box centerline', () => {
   expect(c.drum.c.z).toBeCloseTo(10.6 * D);
-  expect(c.drum.c.x - c.drum.r).toBeGreaterThanOrEqual(3 * D + LINE_W - 1e-9);
+  expect(c.drum.c.x - c.drum.r).toBeGreaterThanOrEqual(3 * D + LINE_W / 2 - 1e-9);
 });
 test('line pieces are short enough to follow curves', () => {
   for (const l of c.lines.filter((l) => l.id === 'ring' || l.id === 'island')) {

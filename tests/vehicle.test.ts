@@ -22,13 +22,21 @@ function radiusOf(pts: P[]) {
   return pts.reduce((s, p) => s + Math.hypot(p.x - cx, p.z - cz), 0) / n;
 }
 
-test('creeps at idle in F', () => {
+test('idle in F does not creep: needs the accel pedal (앱 주인 2026-12-02)', () => {
   const v = new Vehicle(FORKLIFT, start);
   v.parking = false;
   v.setGear('F');
   run(v, 4);
-  expect(v.speed).toBeGreaterThan(0.4);
-  expect(v.speed).toBeLessThan(0.7);
+  expect(Math.abs(v.speed)).toBeLessThan(0.01);
+});
+test('a little pedal moves slowly', () => {
+  const v = new Vehicle(FORKLIFT, start);
+  v.parking = false;
+  v.setGear('F');
+  v.input.accel = 0.2;
+  run(v, 4);
+  expect(v.speed).toBeGreaterThan(0.05);
+  expect(v.speed).toBeLessThan(0.5);
 });
 test('no self-centering: steer stays when hands off (유압 조향, 강사 검토)', () => {
   const v = new Vehicle(FORKLIFT, start);
@@ -57,7 +65,7 @@ test('brake+accel revs without moving', () => {
   expect(v.rpm).toBeGreaterThan(0.9);
   expect(Math.abs(v.speed)).toBeLessThan(0.01);
 });
-test('accel goes faster than creep, N does not move', () => {
+test('full accel is fast, N does not move', () => {
   const v = new Vehicle(FORKLIFT, start);
   v.parking = false;
   v.setGear('F');
@@ -83,6 +91,7 @@ test('R goes backward', () => {
   const v = new Vehicle(FORKLIFT, start);
   v.parking = false;
   v.setGear('R');
+  v.input.accel = 0.3;
   run(v, 2);
   expect(v.frontAxle.x).toBeLessThan(0);
 });
@@ -130,6 +139,7 @@ test('min turn radius ~ 2.2m class', () => {
   v.parking = false;
   v.setGear('F');
   v.steer = FORKLIFT.maxSteer;
+  v.input.accel = 0.3;
   const pts: P[] = [];
   for (let i = 0; i < 60 * 40; i++) {
     v.step(1 / 60);
