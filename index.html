@@ -11,6 +11,35 @@
   </head>
   <body>
     <div id="app"></div>
+    <div class="hud" id="hud">
+      <div class="top-bar">
+        <div class="gear" id="gear-box" role="group" aria-label="전후진">
+          <button data-gear="F">F</button>
+          <button data-gear="N">N</button>
+          <button data-gear="R">R</button>
+        </div>
+        <button class="chip" id="btn-park"><i></i>주차<span class="long">브레이크</span></button>
+        <button class="chip" id="btn-lean">몸 내밀기</button>
+        <button class="chip" id="btn-view">시점</button>
+      </div>
+      <div class="ctl wheel-ctl" id="wheel-ctl">
+        <div class="wh-rim">
+          <svg viewBox="-50 -50 100 100" aria-hidden="true">
+            <circle class="wh-ring" r="42" />
+            <path class="wh-spoke" d="M-40 6 L-9 4 M40 6 L9 4 M0 12 L0 40" />
+            <circle class="wh-hub" r="11" />
+            <circle class="wh-knob" cx="29.7" cy="-29.7" r="8" />
+          </svg>
+        </div>
+        <span class="wh-end">끝</span>
+      </div>
+      <div class="ctl pedals" id="pedals">
+        <button class="pedal brake" id="pedal-brake"><i></i><span class="lab">브레이크</span></button>
+        <button class="pedal accel" id="pedal-accel"><i></i><span class="lab">가속</span></button>
+      </div>
+      <div class="toast" id="toast" hidden></div>
+      <div class="debug" id="debug"></div>
+    </div>
     <script type="module" src="./src/main.ts"></script>
   </body>
 </html>

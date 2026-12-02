@@ -93,6 +93,12 @@ test('lock to lock takes lockTurns of the wheel', () => {
   v.step(1 / 60);
   expect(v.steer).toBeCloseTo(FORKLIFT.maxSteer, 3);
 });
+test('parking brake holds idle creep', () => {
+  const v = new Vehicle(FORKLIFT, start);
+  v.setGear('F');
+  run(v, 3);
+  expect(Math.abs(v.speed)).toBeLessThan(0.01);
+});
 test('parking brake caps speed', () => {
   const v = new Vehicle(FORKLIFT, start);
   v.setGear('F');

@@ -1,0 +1,197 @@
+/**
+ * 자유 운전 화면: 코스 + 지게차 + 운전석 카메라 + 핸들·페달·기어 + 라인 경고.
+ * 시뮬은 고정 60Hz(loop.ts), 그림은 두 스텝 사이를 섞는다(poseBlend).
+ */
+import * as THREE from 'three';
+import { FORKLIFT } from '../config/forklift';
+import { CourseView } from '../render/courseView';
+import { ForkliftView } from '../render/forkliftView';
+import { buildCourse, type Course, type LineId } from '../sim/course/courseGeo';
+import { sweptTouch } from '../sim/course/lineTouch';
+import { driveBlend, type DriveView } from '../sim/poseBlend';
+import { Vehicle, type Gear } from '../sim/vehicle';
+import { buzz } from '../ui/buzz';
+import { Pedal, SteeringWheel } from '../ui/driveControls';
+import { Pad } from '../ui/gamepad';
+import { Keys } from '../ui/joystick';
+import type { QLevel } from '../ui/quality';
+import { cabGaze } from './cabCamera';
+import { fixedSteps, SIM_DT } from './loop';
+
+const $ = (id: string) => document.getElementById(id) as HTMLElement;
+/** 주행 중 포크 높이 (지면 20~30cm) — 포크 조작은 다음 계획 */
+const TRAVEL_LIFT = 0.25;
+/** 시선 바뀔 때 따라가는 시간 상수 (s) */
+const GAZE_T = 0.3;
+
+export class DriveScreen {
+  readonly c: Course;
+  readonly v: Vehicle;
+  readonly fork: ForkliftView;
+  readonly course: CourseView;
+  readonly camera = new THREE.PerspectiveCamera(62, 1, 0.05, 400);
+  private acc = 0;
+  private blend = driveBlend();
+  private cur: DriveView = { x: 0, z: 0, heading: 0, steer: 0, roll: 0 };
+  private wheel: SteeringWheel;
+  private brake: Pedal;
+  private accel: Pedal;
+  private keys = new Keys();
+  private pad = new Pad();
+  private lean = false;
+  private chase = false;
+  private gaze = { yaw: 0, pitch: -0.15, ex: 0, ey: 0, ez: 0 };
+  private touching = new Set<LineId>();
+  private toastT = 0;
+  private debug = new URLSearchParams(location.search).has('debug');
+  private fpsAcc = 0;
+  private fpsN = 0;
+
+  constructor(scene: THREE.Scene, q: QLevel) {
+    this.c = buildCourse(FORKLIFT);
+    this.v = new Vehicle(FORKLIFT, this.c.startPose);
+    this.fork = new ForkliftView(FORKLIFT, q);
+    this.course = new CourseView(this.c, q);
+    scene.add(this.course.group, this.fork.root);
+    this.wheel = new SteeringWheel($('wheel-ctl'));
+    this.brake = new Pedal($('pedal-brake'));
+    this.accel = new Pedal($('pedal-accel'));
+    this.bindUi();
+    this.read();
+    this.blend.begin(this, this.cur);
+  }
+
+  private bindUi() {
+    for (const b of document.querySelectorAll<HTMLButtonElement>('#gear-box [data-gear]')) {
+      b.onclick = () => {
+        if (!this.v.setGear(b.dataset.gear as Gear)) this.toast('멈춘 뒤 바꾸세요');
+      };
+    }
+    $('btn-park').onclick = () => (this.v.parking = !this.v.parking);
+    $('btn-lean').onclick = () => (this.lean = !this.lean);
+    $('btn-view').onclick = () => (this.chase = !this.chase);
+    addEventListener('keydown', (e) => {
+      if (e.repeat) return;
+      if (e.code === 'KeyF') this.v.setGear('F');
+      else if (e.code === 'KeyN') this.v.setGear('N');
+      else if (e.code === 'KeyR') this.v.setGear('R');
+      else if (e.code === 'KeyP') this.v.parking = !this.v.parking;
+      else if (e.code === 'KeyQ') this.lean = !this.lean;
+      else if (e.code === 'KeyV') this.chase = !this.chase;
+    });
+  }
+
+  private read() {
+    const v = this.v;
+    const c = this.cur;
+    c.x = v.frontAxle.x;
+    c.z = v.frontAxle.z;
+    c.heading = v.heading;
+    c.steer = v.steer;
+    c.roll = v.roll;
+  }
+
+  private toast(msg: string) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.hidden = false;
+    this.toastT = 1.4;
+  }
+
+  frame(dt: number, aspect: number) {
+    const v = this.v;
+    // 입력
+    this.pad.poll();
+    const k = this.keys;
+    v.input.wheelDelta += this.wheel.take();
+    v.input.steerRate = k.steer || -this.pad.lx;
+    v.input.accel = Math.max(this.accel.value, k.accel, this.pad.accel);
+    v.input.brake = Math.max(this.brake.value, k.brake, this.pad.brake);
+    // 시뮬
+    this.blend.begin(this, this.cur);
+    const r = fixedSteps(this.acc, dt);
+    this.acc = r.acc;
+    for (let i = 0; i < r.steps; i++) {
+      this.blend.before(this.cur);
+      const before = v.wheelRects();
+      v.step(SIM_DT);
+      const hit = sweptTouch(this.c, before, v.wheelRects());
+      for (const id of hit) {
+        this.course.flashLine(id);
+        if (!this.touching.has(id) && id !== 'backLine') {
+          buzz([40, 30, 40]);
+          this.toast('라인에 닿았어요');
+        }
+      }
+      this.touching = hit;
+      this.read();
+      this.blend.after(this.cur);
+    }
+    const b = this.blend.blend(this.cur, this.acc / SIM_DT);
+    this.fork.setPose({ x: b.x, z: b.z, heading: b.heading, steer: b.steer, roll: b.roll, lift: TRAVEL_LIFT, tilt: 0.05, wheel: v.wheelAngle });
+    this.course.update(dt);
+    this.camAt(dt, aspect);
+    this.hud(dt);
+  }
+
+  private camAt(dt: number, aspect: number) {
+    const cam = this.camera;
+    const portrait = aspect < 1;
+    if (this.chase) {
+      cam.fov = portrait ? 70 : 50;
+      const f = this.v.fwd;
+      const p = this.fork.root.position;
+      cam.position.set(p.x - f.x * 7, 4.2, p.z - f.z * 7);
+      cam.lookAt(p.x + f.x * 2, 0.8, p.z + f.z * 2);
+    } else {
+      // 세로 화면은 가로 시야를 지키려고 세로 화각을 넓힘 (굴착앱 cabFov)
+      cam.fov = portrait ? 88 : 62;
+      const tip = this.fork.root.worldToLocal(this.fork.forkTips.getWorldPosition(new THREE.Vector3()));
+      const e0 = this.fork.eyeBase;
+      // 왼쪽 포크 날 끝 조금 앞을 봄: 포크 끝과 그 앞의 파렛트 구멍이 한 화면에
+      const g = cabGaze(this.v.gear, this.v.steer, this.v.speed, this.lean, { eye: e0, tip: { x: tip.x + 0.5, y: tip.y, z: -0.33 } });
+      const s = 1 - Math.exp(-dt / GAZE_T);
+      const gz = this.gaze;
+      // 각은 짧은 쪽으로 돌기 (뒤돌아보기 ±180° 근처)
+      let dy = g.yaw - gz.yaw;
+      if (dy > Math.PI) dy -= 2 * Math.PI;
+      if (dy < -Math.PI) dy += 2 * Math.PI;
+      gz.yaw += dy * s;
+      gz.pitch += (g.pitch - gz.pitch) * s;
+      gz.ex += (g.eye.x - gz.ex) * s;
+      gz.ey += (g.eye.y - gz.ey) * s;
+      gz.ez += (g.eye.z - gz.ez) * s;
+      const local = this.fork.eyeBase.add(new THREE.Vector3(gz.ex, gz.ey, gz.ez));
+      this.fork.eyeAt(local, cam.position);
+      const dir = new THREE.Vector3(Math.cos(gz.yaw) * Math.cos(gz.pitch), Math.sin(gz.pitch), -Math.sin(gz.yaw) * Math.cos(gz.pitch));
+      dir.transformDirection(this.fork.root.matrixWorld);
+      cam.lookAt(cam.position.clone().add(dir));
+    }
+    cam.aspect = aspect;
+    cam.updateProjectionMatrix();
+  }
+
+  private hud(dt: number) {
+    const v = this.v;
+    for (const b of document.querySelectorAll<HTMLButtonElement>('#gear-box [data-gear]')) b.classList.toggle('on', b.dataset.gear === v.gear);
+    $('btn-park').classList.toggle('on', v.parking);
+    $('btn-lean').classList.toggle('on', this.lean);
+    $('btn-view').classList.toggle('on', this.chase);
+    const side = Math.abs(v.steer) >= FORKLIFT.maxSteer - 1e-3 ? Math.sign(v.steer) : 0;
+    this.wheel.draw(v.wheelAngle, v.lockPush, side);
+    v.lockPush = 0;
+    if (this.toastT > 0) {
+      this.toastT -= dt;
+      if (this.toastT <= 0) $('toast').hidden = true;
+    }
+    if (this.debug) {
+      this.fpsAcc += dt;
+      this.fpsN++;
+      if (this.fpsAcc > 0.5) {
+        $('debug').textContent = `fps ${(this.fpsN / this.fpsAcc).toFixed(0)} · ${v.speed.toFixed(2)}m/s · rpm ${v.rpm.toFixed(2)} · 조향 ${((v.steer * 180) / Math.PI).toFixed(0)}°`;
+        this.fpsAcc = 0;
+        this.fpsN = 0;
+      }
+    }
+  }
+}

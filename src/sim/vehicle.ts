@@ -31,7 +31,7 @@ export interface VehicleParams {
   accel: number;
   brakeDecel: number;
   coastDecel: number;
-  /** 주차브레이크가 걸린 채 끌려가는 최고 속도 */
+  /** 주차브레이크가 걸린 채 가속을 끝까지 밟았을 때 끌려가는 속도 */
   parkDrag: number;
   /** 핸들을 놓고 달릴 때 바퀴가 풀리는 속도 (rad/s, 최고속 기준) */
   steerDrift: number;
@@ -170,7 +170,11 @@ export class Vehicle {
       const dv = p.brakeDecel * ((brake - 0.5) / 0.5) * dt;
       v = Math.abs(v) <= dv ? 0 : v - Math.sign(v) * dv;
     }
-    if (this.parking && Math.abs(v) > p.parkDrag) v = Math.sign(v) * p.parkDrag;
+    // 주차브레이크: 공회전 기어감은 잡고, 가속을 밟으면 그만큼 끌려감 (최대 parkDrag)
+    if (this.parking) {
+      const cap = p.parkDrag * throttle * drive;
+      if (Math.abs(v) > cap) v = Math.sign(v) * cap;
+    }
     this.speed = v;
     // 이동: 앞차축은 차체 방향으로, 뒷바퀴 조향으로 차체가 돈다
     const ds = v * dt;
