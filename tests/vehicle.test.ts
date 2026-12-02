@@ -26,8 +26,27 @@ test('creeps at idle in F', () => {
   const v = new Vehicle(FORKLIFT, start);
   v.parking = false;
   v.setGear('F');
+  run(v, 4);
+  expect(v.speed).toBeGreaterThan(0.4);
+  expect(v.speed).toBeLessThan(0.7);
+});
+test('no self-centering: steer stays when hands off (유압 조향, 강사 검토)', () => {
+  const v = new Vehicle(FORKLIFT, start);
+  v.parking = false;
+  v.setGear('F');
+  v.steer = 0.4;
+  v.input.accel = 0.5;
   run(v, 3);
-  expect(v.speed).toBeCloseTo(0.3, 1);
+  expect(v.steer).toBeCloseTo(0.4, 6);
+});
+test('half pedal gives exam-course speed (0.7~1.5m/s)', () => {
+  const v = new Vehicle(FORKLIFT, start);
+  v.parking = false;
+  v.setGear('F');
+  v.input.accel = 0.5;
+  run(v, 6);
+  expect(v.speed).toBeGreaterThan(0.7);
+  expect(v.speed).toBeLessThan(1.6);
 });
 test('brake+accel revs without moving', () => {
   const v = new Vehicle(FORKLIFT, start);

@@ -46,13 +46,15 @@ const COL = {
   lamp: 0xfff3c4,
   amber: 0xff8a1f,
   red: 0xd8342c,
-  glass: 0x33414d,
+  glass: 0x9fb4c4, // 백미러: 하늘빛 (실제로 비추는 건 마감 단계)
   gauge: 0x101214,
   needle: 0xf4f4f4,
 };
 
 /** 마스트 경사 회전축 (앞차축 위쪽, 로컬) */
 const PIVOT = { x: 0.29, y: 0.33 };
+/** 포크 날 가운데 좌우 위치 */
+export const FORK_Z = 0.36;
 /** 자유 인상: 이 높이까지는 캐리지만 오른다 */
 const FREE_LIFT = 0.15;
 
@@ -466,7 +468,9 @@ export class ForkliftView {
     const len = m.forkLen;
     const t = 0.045;
     for (const side of [-1, 1]) {
-      const z = side * 0.33;
+      // 포크 간격: 바깥 날(0.42)이 마스트 레일(0.415)보다 살짝 밖 → 운전석에서 레일 옆으로 포크 끝이 보임.
+      // 파렛트 구멍(받침목 사이 0.05~0.45) 안에 들어감
+      const z = side * FORK_Z;
       const prof: [number, number][] = [
         [a - t, 0],
         [a + len, 0],

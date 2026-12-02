@@ -120,7 +120,7 @@ export class DriveScreen {
         this.course.flashLine(id);
         if (!this.touching.has(id) && id !== 'backLine') {
           buzz([40, 30, 40]);
-          this.toast('라인에 닿았어요');
+          this.toast('라인 터치 · 실격 사유');
         }
       }
       this.touching = hit;
@@ -148,8 +148,8 @@ export class DriveScreen {
       cam.fov = portrait ? 88 : 62;
       const tip = this.fork.root.worldToLocal(this.fork.forkTips.getWorldPosition(new THREE.Vector3()));
       const e0 = this.fork.eyeBase;
-      // 왼쪽 포크 날 끝 조금 앞을 봄: 포크 끝과 그 앞의 파렛트 구멍이 한 화면에
-      const g = cabGaze(this.v.gear, this.v.steer, this.v.speed, this.lean, { eye: e0, tip: { x: tip.x + 0.5, y: tip.y, z: -0.33 } });
+      // 왼쪽 포크 바깥 날 끝 조금 앞을 봄: 포크 끝과 그 앞의 파렛트 구멍이 한 화면에
+      const g = cabGaze(this.v.gear, this.v.steer, this.v.speed, this.lean, { eye: e0, tip: { x: tip.x + 0.5, y: tip.y, z: -0.42 } });
       const s = 1 - Math.exp(-dt / GAZE_T);
       const gz = this.gaze;
       // 각은 짧은 쪽으로 돌기 (뒤돌아보기 ±180° 근처)

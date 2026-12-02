@@ -45,16 +45,21 @@ export interface VehicleParams {
 }
 
 const deg = Math.PI / 180;
-/** 시작 값 [가정, 강사 확인] */
+/**
+ * [강사 검토 2026-12-02]
+ * - 최고속: 2.5톤 디젤 무부하 시속 17~20km → F 4.8 / R 4.5. 시험장에선 0.7~1.5m/s로 다니므로 페달은 제곱 곡선(반 페달 ≈ 1.5m/s)
+ * - 공회전 기어감 0.4~0.7 → 0.5, 탄력 감속은 토크컨버터라 약함 0.5~0.8 → 0.65
+ * - 조향 풀림 0: 오비트롤은 셀프센터링이 없다 (풀리면 맞게 잡았는데 라인에 닿는 억울한 판정)
+ */
 export const VEHICLE_PARAMS: VehicleParams = {
-  vFwd: 3.0,
-  vRev: 2.5,
-  creep: 0.3,
+  vFwd: 4.8,
+  vRev: 4.5,
+  creep: 0.5,
   accel: 1.0,
   brakeDecel: 3.5,
-  coastDecel: 1.2,
+  coastDecel: 0.65,
   parkDrag: 0.2,
-  steerDrift: 0.5 * deg,
+  steerDrift: 0,
   steerRate: 60 * deg,
   rpmIdle: 0.3,
   rpmRise: 1.5,
@@ -148,7 +153,8 @@ export class Vehicle {
     // 엔진
     const accel = Math.max(0, Math.min(1, inp.accel));
     const brake = Math.max(0, Math.min(1, inp.brake));
-    const rpmTarget = p.rpmIdle + (1 - p.rpmIdle) * accel;
+    // 페달 곡선: 아래쪽을 완만하게 (반 페달 이하에서 세밀하게)
+    const rpmTarget = p.rpmIdle + (1 - p.rpmIdle) * accel * accel;
     const dr = p.rpmRise * dt;
     this.rpm += Math.max(-dr, Math.min(dr, rpmTarget - this.rpm));
     // 구동 (토크컨버터 + 인칭)
@@ -205,8 +211,8 @@ export class Vehicle {
       this.wheelAngle += (this.steer - before) * this.steerRatio;
       return;
     }
-    // 손을 놓고 달리면 조금씩 풀림
-    if (this.steer !== 0) {
+    // 손을 놓고 달리면 풀림 (기본 0: 유압 조향은 그 자리에 있음)
+    if (this.steer !== 0 && p.steerDrift > 0) {
       const k = Math.min(1, Math.abs(this.speed) / p.vFwd);
       const d = Math.min(Math.abs(this.steer), p.steerDrift * k * dt);
       this.steer -= Math.sign(this.steer) * d;
