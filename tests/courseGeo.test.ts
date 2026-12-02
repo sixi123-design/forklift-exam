@@ -26,6 +26,16 @@ test('lines lie outside drivable area (inner-edge rule)', () => {
     expect(inDrivable(c, centroid(l.quad))).toBe(false);
   }
 });
+test('boundary lines never reach into the drivable area (안쪽 끝 규칙, 모서리 포함)', () => {
+  const bad: string[] = [];
+  for (const l of c.lines.filter((l) => !['start', 'parkAux', 'backLine'].includes(l.id))) {
+    const m = centroid(l.quad);
+    const q = l.quad.map((p) => ({ x: p.x + (m.x - p.x) * 0.02, z: p.z + (m.z - p.z) * 0.02 }));
+    const pts = [...q, m, ...q.map((p, i) => ({ x: (p.x + q[(i + 1) % 4].x) / 2, z: (p.z + q[(i + 1) % 4].z) / 2 }))];
+    for (const p of pts) if (inDrivable(c, p)) bad.push(`${l.id} ${(p.x / D).toFixed(2)},${(p.z / D).toFixed(2)}`);
+  }
+  expect(bad).toEqual([]);
+});
 test('every boundary kind is painted', () => {
   const ids = new Set(c.lines.map((l) => l.id));
   for (const id of ['ring', 'island', 'stub', 'unload', 'box', 'start', 'parkAux', 'park', 'load', 'backLine']) expect(ids.has(id as never)).toBe(true);

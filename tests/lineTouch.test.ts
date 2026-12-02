@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { FORKLIFT } from '../src/config/forklift';
 import { buildCourse, type P } from '../src/sim/course/courseGeo';
-import { polysOverlap, sweptTouch, touchedLines } from '../src/sim/course/lineTouch';
+import { polysOverlap, sweptTouch, touchedLines, warnsOnTouch } from '../src/sim/course/lineTouch';
 import { Vehicle } from '../src/sim/vehicle';
 
 const c = buildCourse(FORKLIFT);
@@ -42,6 +42,20 @@ test('swept touch caught at speed', () => {
   expect(touchedLines(c, a).has('start')).toBe(false);
   expect(touchedLines(c, b).has('start')).toBe(false);
   expect(sweptTouch(c, a, b).has('start')).toBe(true);
+});
+test('leaving the start pose straight ahead warns about nothing (출발선·주차보조선은 지나가는 선)', () => {
+  const v = new Vehicle(FORKLIFT, c.startPose);
+  v.parking = false;
+  v.setGear('F');
+  v.input.accel = 0.6;
+  const warned = new Set<string>();
+  for (let i = 0; i < 60 * 4; i++) {
+    const before = v.wheelRects();
+    v.step(1 / 60);
+    for (const id of sweptTouch(c, before, v.wheelRects())) if (warnsOnTouch(id)) warned.add(id);
+  }
+  expect(v.frontAxle.x).toBeGreaterThan(-3 * D + 1); // 출발선을 넘었다
+  expect([...warned]).toEqual([]);
 });
 test('driving straight up the middle of the vertical channel touches nothing', () => {
   const before = rectsOf(0, 6 * D, -Math.PI / 2);

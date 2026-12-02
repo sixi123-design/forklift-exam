@@ -7,7 +7,7 @@ import { FORKLIFT } from '../config/forklift';
 import { CourseView } from '../render/courseView';
 import { ForkliftView } from '../render/forkliftView';
 import { buildCourse, type Course, type LineId } from '../sim/course/courseGeo';
-import { sweptTouch } from '../sim/course/lineTouch';
+import { sweptTouch, warnsOnTouch } from '../sim/course/lineTouch';
 import { driveBlend, type DriveView } from '../sim/poseBlend';
 import { Vehicle, type Gear } from '../sim/vehicle';
 import { buzz } from '../ui/buzz';
@@ -117,8 +117,9 @@ export class DriveScreen {
       v.step(SIM_DT);
       const hit = sweptTouch(this.c, before, v.wheelRects());
       for (const id of hit) {
+        if (!warnsOnTouch(id)) continue;
         this.course.flashLine(id);
-        if (!this.touching.has(id) && id !== 'backLine') {
+        if (!this.touching.has(id)) {
           buzz([40, 30, 40]);
           this.toast('라인 터치 · 실격 사유');
         }

@@ -4,6 +4,14 @@
  */
 import type { Course, LineId, P } from './courseGeo';
 
+/**
+ * 닿으면 경고할 라인인가. 출발선·주차보조선·후진선은 가로질러 지나가는 선이라 지금은 경고하지 않는다
+ * (공개문제: 후진선 터치는 실격 아님, 출발선/도착선은 화물 적재 상태에서만 — 적재 조건은 코스 판정 계획에서).
+ * 지나가야 하는 선에 꾸중하면 맞게 했는데 혼나는 판정 (최종 리뷰 2026-12-02)
+ */
+export const CROSSING: ReadonlySet<LineId> = new Set<LineId>(['start', 'parkAux', 'backLine']);
+export const warnsOnTouch = (id: LineId) => !CROSSING.has(id);
+
 type Box = { x0: number; z0: number; x1: number; z1: number };
 const boxOf = (q: P[]): Box => {
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;

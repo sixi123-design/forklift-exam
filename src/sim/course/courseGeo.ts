@@ -81,15 +81,38 @@ export function buildCourse(m: ForkliftSpec): Course {
   const drivable = (p: P) => drivableD(p.x / D, p.z / D);
   const centroid = (q: P[]) => ({ x: (q[0].x + q[1].x + q[2].x + q[3].x) / 4, z: (q[0].z + q[1].z + q[2].z + q[3].z) / 4 });
 
-  /** 경계 곡선을 따라 바깥(n) 쪽으로 폭 w 띠. 주행 영역 안에 떨어지는 조각은 버림(통로·개구부 자리) */
+  /** 조각이 주행 영역과 얼마나 겹치나: 꼭짓점(2% 안쪽)·가운데·변 가운데 표본으로 'out' 전부 바깥 / 'in' 전부 안 / 'mixed' */
+  const where = (quad: P[]) => {
+    const m = centroid(quad);
+    const q = quad.map((p) => ({ x: p.x + (m.x - p.x) * 0.02, z: p.z + (m.z - p.z) * 0.02 }));
+    const pts = [...q, m, ...q.map((p, i) => ({ x: (p.x + q[(i + 1) % 4].x) / 2, z: (p.z + q[(i + 1) % 4].z) / 2 }))];
+    const n = pts.filter(drivable).length;
+    return n === 0 ? 'out' : n === pts.length ? 'in' : 'mixed';
+  };
+  /**
+   * 경계 곡선을 따라 바깥(n) 쪽으로 폭 w 띠. 주행 영역(통로·개구부 자리)에 걸치는 조각은 잘게 나눠
+   * 바깥에 있는 부분만 남긴다 — 조각 가운데로만 거르면 모서리에서 라인이 통로 안으로 최대 10cm 들어왔다 (최종 리뷰 2026-12-02).
+   * 1cm보다 짧아지면 버림: 라인이 1cm 짧아지는 건 억울하지 않은 쪽
+   */
   const band = (id: LineId, at: (t: number) => { p: P; n: P }, len: number, keepAll = false) => {
+    const piece = (t0: number, t1: number) => {
+      const a = at(t0);
+      const b = at(t1);
+      return [a.p, b.p, { x: b.p.x + b.n.x * w, z: b.p.z + b.n.z * w }, { x: a.p.x + a.n.x * w, z: a.p.z + a.n.z * w }];
+    };
+    const keep = (t0: number, t1: number) => {
+      const quad = piece(t0, t1);
+      if (keepAll) return void lines.push({ id, quad });
+      const k = where(quad);
+      if (k === 'out') lines.push({ id, quad });
+      else if (k === 'mixed' && (t1 - t0) * len > 0.01) {
+        const tm = (t0 + t1) / 2;
+        keep(t0, tm);
+        keep(tm, t1);
+      }
+    };
     const n = Math.max(1, Math.ceil(len / PIECE));
-    for (let i = 0; i < n; i++) {
-      const a = at(i / n);
-      const b = at((i + 1) / n);
-      const quad = [a.p, b.p, { x: b.p.x + b.n.x * w, z: b.p.z + b.n.z * w }, { x: a.p.x + a.n.x * w, z: a.p.z + a.n.z * w }];
-      if (keepAll || !drivable(centroid(quad))) lines.push({ id, quad });
-    }
+    for (let i = 0; i < n; i++) keep(i / n, (i + 1) / n);
   };
   const circle = (id: LineId, cx: number, cz: number, R: number, inward: boolean, a0 = 0, a1 = 2 * Math.PI) =>
     band(
