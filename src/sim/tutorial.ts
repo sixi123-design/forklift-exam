@@ -21,6 +21,8 @@ export interface Step<S> {
   coach?: (s: S, mem: Mem) => string | null;
   /** 시범 중 손 대신: 자동 운전이 안 하는 것(몸 내밀기·레버 익히기)만 */
   auto?: (s: S, mem: Mem) => void;
+  /** 이 단계의 몸 내밀기는 왼쪽 뒷바퀴를 봄 (기어가 F·N이어도) [강사 최종 2026-12-04 §5-2] */
+  rearLean?: boolean;
 }
 
 export interface Lesson<S> {

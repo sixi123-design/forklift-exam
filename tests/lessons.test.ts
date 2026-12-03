@@ -89,3 +89,19 @@ test('instructor order [강사 검토 2026-12-04]: start order, turn order, fini
   expect(texts('load')[0]).toContain('구멍 가운데');
   expect(texts('load')[0]).not.toContain('살짝 위');
 });
+
+test('뒷바퀴 일자 step [강사 최종 2026-12-04 §5-2]: rear-wheel view, and the wheels must be straight', () => {
+  const { ctx, tutor } = start('straight');
+  // 앞 두 단계를 건너뜀
+  tutor.step = 2;
+  const st = tutor.current!;
+  expect(st.rearLean).toBe(true);
+  ctx.v.steer = 0.4;
+  ctx.lean = true;
+  for (let t = 0; t < 1; t += RIG_DT) tutor.update(RIG_DT);
+  expect(tutor.step).toBe(2);
+  expect(tutor.coach).toContain('뒷바퀴');
+  ctx.v.steer = 0;
+  for (let t = 0; t < 1; t += RIG_DT) tutor.update(RIG_DT);
+  expect(tutor.step).toBe(3);
+});

@@ -142,9 +142,12 @@ const straight: Lesson<S> = {
     },
     {
       // [강사 검토 2026-12-04] 출발 전과 직진 전: 핸들 손잡이 자리는 믿지 않고 뒷바퀴를 봄
+      // [강사 최종 2026-12-04 §5-2] 이 단계의 몸 내밀기는 왼쪽 뒷바퀴를 봄. 버튼만 누르면 넘어가지 않게 바퀴가 일자여야 끝
       text: t('몸을 내밀어 뒷바퀴가 일자인지 봐요'),
       labels: ['몸 내밀기'],
-      done: (s) => s.lean,
+      rearLean: true,
+      done: (s, mem, dt) => hold(mem, s.lean && Math.abs(s.v.steer) <= STRAIGHT, dt, 0.4),
+      coach: (s) => (s.lean && Math.abs(s.v.steer) > STRAIGHT ? '뒷바퀴가 비뚤어요 → 핸들을 돌려 일자로' : null),
       auto: (s) => (s.lean = true),
     },
     { text: t('기어를 F(전진)에 넣어요'), labels: ['F'], done: (s) => s.v.gear === 'F' },
@@ -333,8 +336,9 @@ const rev: Lesson<S> = {
   demoUntil: 'end',
   steps: [
     {
-      text: t('후진으로 세로 통로를 따라 가운데까지. 고개를 돌려 왼쪽 뒷바퀴와 선을 봐요'),
-      labels: ['R', '브레이크'],
+      // [강사 최종 2026-12-04 §1] R에서 몸 내밀기 = 왼쪽 뒷바퀴와 선
+      text: t('후진으로 세로 통로를 따라 가운데까지. 몸을 내밀어 왼쪽 뒷바퀴와 선을 봐요'),
+      labels: ['R', '몸 내밀기', '브레이크'],
       done: (s) => routeMax(s) >= 3,
       coach: heightCoach,
     },

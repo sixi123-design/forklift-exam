@@ -3,9 +3,10 @@
  *  - 전진: 앞을 보되 꺾는 쪽으로 살짝(최대 15°)
  *  - 후진(R): 몸을 오른쪽으로 틀고 오른쪽 어깨 너머로 뒤를 봄 — 뒷바퀴와 라인이 보이게 아래로.
  *    눈도 등받이 옆으로 옮겨 간다 (그대로 두면 등받이가 뒤를 다 가림, 모델 확인 2026-12-02)
- *  - 몸 내밀기: 왼쪽으로 몸을 빼 포크 끝과 파렛트 구멍을 내려다봄
+ *  - 몸 내밀기: 왼쪽으로 몸을 빼 포크 끝과 파렛트 구멍을 내려다봄. R(또는 '뒷바퀴 일자' 단계)이면 왼쪽 뒷바퀴와 선을 내려다봄
  * yaw +는 왼쪽, pitch +는 위. eye는 기본 눈 위치에서 옮길 양 (m, x 앞 · y 위 · z 오른쪽)
  */
+import { FORKLIFT } from '../config/forklift';
 import type { Gear } from '../sim/vehicle';
 
 export interface Gaze {
@@ -34,7 +35,32 @@ export const LEAN_EYE = { x: 0.45, y: -0.05, z: -0.76 } as const;
 /** 몸 내밀기 때 겨냥보다 조금 더 내려다봄: 포크·파렛트가 화면 아래 조작부에 덜 가리게 [6차 헤드리스 확인] */
 const LEAN_PITCH_BIAS = -5 * deg;
 
-export function cabGaze(gear: Gear, steer: number, _speed: number, lean: boolean, aim?: LeanAim): Gaze {
+/**
+ * 후진 몸 내밀기 눈 옮김: 엉덩이는 시트, 상체를 왼쪽 뒤로 틀어 고개가 왼쪽 뒷기둥(가운데 z −0.535, 바깥면 약 −0.57) 바깥 약 19cm로 나감.
+ * [강사 최종 2026-12-04 §5-1: 왼쪽 뒷기둥 바깥 15~20cm, 시선은 뒷바퀴 접지점 쪽] x는 앉은 채 상체를 뒤로 틀 수 있는 만큼 [가정: 약 0.35m]
+ */
+export const REAR_LEAN_EYE = { x: -0.3, y: -0.3, z: -0.76 } as const;
+/** 후진 몸 내밀기 겨냥 (차체 좌표): 왼쪽 뒷바퀴 접지점 조금 뒤·바깥 땅. 바퀴와 그 옆 선이 한 화면에 [헤드리스 확인] */
+export const REAR_LEAN_AIM = { x: -FORKLIFT.wheelbase - 0.3, y: 0, z: -FORKLIFT.treadR / 2 - 0.55 } as const;
+
+/** 보는 방향 (yaw +는 왼쪽(−z), pitch +는 위): 눈 e에서 점 p로 */
+function look(e: V3, p: V3): { yaw: number; pitch: number } {
+  const dx = p.x - e.x;
+  const dz = p.z - e.z;
+  return { yaw: Math.atan2(-dz, dx), pitch: Math.atan2(p.y - e.y, Math.hypot(dx, dz)) };
+}
+
+/**
+ * rear = 지금 레슨 단계가 뒷바퀴를 보라고 함 (출발 전 '뒷바퀴 일자'). R이면 늘 뒷바퀴.
+ */
+export function cabGaze(gear: Gear, steer: number, _speed: number, lean: boolean, aim?: LeanAim, rear = false): Gaze {
+  // 후진·뒷바퀴 확인 몸 내밀기: 왼쪽 밖으로 몸을 빼 왼쪽 뒷바퀴와 그 옆 선을 내려다봄 (실기공식 18·21·98·132행 "고개를 왼쪽 밖으로 내밀어 왼쪽 뒷바퀴와 선")
+  // [강사 최종 2026-12-04 §5-1·2] F·N에서는 포크 (아래), R이나 '뒷바퀴 일자' 단계에서는 뒷바퀴
+  if (lean && (gear === 'R' || rear)) {
+    const eye = REAR_LEAN_EYE;
+    const e0 = aim?.eye ?? { x: -FORKLIFT.eye.back, y: FORKLIFT.eye.up, z: 0 };
+    return { ...look({ x: e0.x + eye.x, y: e0.y + eye.y, z: e0.z + eye.z }, REAR_LEAN_AIM), eye };
+  }
   // 몸 내밀기: 엉덩이는 시트에, 상체를 왼쪽으로 기울여 고개가 왼쪽 앞기둥 옆으로 나감. 포크 높이가 바뀌면 시선도 따라감.
   // [강사 검토 2026-12-04] 2026-12-02 '가드 안' 판정 철회 (실무 안전교육 기준을 시험 요령에 잘못 적용). 서 있거나 천천히 꽂을 때만 (달리면 driveScreen이 풂)
   if (lean) {
@@ -43,13 +69,8 @@ export function cabGaze(gear: Gear, steer: number, _speed: number, lean: boolean
     // [강사 검토 2026-12-04: 맞음, 이전 판정 뒤집음. 19cm쯤, 더 내밀지 않음]
     const eye = LEAN_EYE;
     if (!aim) return { yaw: -7 * deg, pitch: -30 * deg, eye };
-    const ex = aim.eye.x + eye.x;
-    const ey = aim.eye.y + eye.y;
-    const ez = aim.eye.z + eye.z;
-    const dx = aim.tip.x - ex;
-    const dz = aim.tip.z - ez;
-    // yaw +는 왼쪽(−z)
-    return { yaw: Math.atan2(-dz, dx), pitch: Math.atan2(aim.tip.y - ey, Math.hypot(dx, dz)) + LEAN_PITCH_BIAS, eye };
+    const l = look({ x: aim.eye.x + eye.x, y: aim.eye.y + eye.y, z: aim.eye.z + eye.z }, aim.tip);
+    return { yaw: l.yaw, pitch: l.pitch + LEAN_PITCH_BIAS, eye };
   }
   // 후진: 몸을 틀어 어깨 너머로 직접 봄 (정석). 기본은 오른쪽, 꼬리가 왼쪽으로 돌 때(steer +)는 왼쪽 어깨.
   // 뒷기둥이 화면 가운데를 막지 않게 (강사 검토 2026-12-02)

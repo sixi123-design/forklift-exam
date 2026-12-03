@@ -1,5 +1,5 @@
 // 몸 내밀기 화면만 (헤드리스 Edge): node scripts/review/lean.mjs [port]
-// 상차 레슨 시범을 꽂기 직전·꽂은 뒤에 멈춰 조작부를 숨긴 화면을 찍음 (가로·세로). 끝나면 브라우저·서버 끔.
+// 상차 레슨 시범을 꽂기 직전·꽂은 뒤에 멈춰 조작부를 숨긴 화면을 찍음 (가로·세로). 후진 몸 내밀기(뒷바퀴)는 조작부를 둔 채. 끝나면 브라우저·서버 끔.
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -49,6 +49,19 @@ try {
     await hide(true);
     await shot(`${tag}-lean-inserted`);
     await hide(false);
+    // 후진 몸 내밀기 [강사 최종 2026-12-04 §5-3]: 왼쪽 뒷바퀴와 그 옆 선이 조작부(레버 그림)에 안 가리고 보여야 함. 조작부는 그대로 둠
+    await b.open(`http://localhost:${port}/?dev&mode=tutorial`);
+    await b.tap('[data-act="lesson"][data-id="rev"]');
+    for (let i = 0; i < 100 && (await b.js('__app.phase')) !== 'drive'; i++) await b.sleep(200);
+    // 멈춘 채 찍음 (paused: 시뮬은 안 가고 시선만 따라감)
+    await b.js(`__fk.v.speed = 0; __fk.v.setGear('R'); __fk.lean = true; __fk.paused = true`);
+    await shot(`${tag}-lean-rear`);
+    // 직진·후진 레슨 '뒷바퀴 일자' 단계 (기어 N)
+    await b.open(`http://localhost:${port}/?dev&mode=tutorial`);
+    await b.tap('[data-act="lesson"][data-id="straight"]');
+    for (let i = 0; i < 100 && (await b.js('__app.phase')) !== 'drive'; i++) await b.sleep(200);
+    await b.js(`__app.tutor.step = 2; __fk.lean = true; __fk.paused = true`);
+    await shot(`${tag}-lean-rear-check`);
   }
 } finally {
   if (b) await b.close();

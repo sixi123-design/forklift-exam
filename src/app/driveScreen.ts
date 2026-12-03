@@ -77,6 +77,8 @@ export class DriveScreen {
   private pad = new Pad();
   /** 몸 내밀기 (레슨이 읽고, 시범이 켬) */
   lean = false;
+  /** 지금 레슨 단계가 몸 내밀기로 뒷바퀴를 보라고 함 (modeApp이 채움). R이면 이것과 상관없이 뒷바퀴 */
+  rearLook: () => boolean = () => false;
   private chase = false;
   private gaze = { yaw: 0, pitch: -0.15, ex: 0, ey: 0, ez: 0 };
   private toastT = 0;
@@ -196,7 +198,7 @@ export class DriveScreen {
     // 처음 누를 때만 무엇을 하는지 한 줄 (기기마다 한 번) [8차]
     $('btn-lean').onclick = () => {
       this.lean = !this.lean;
-      const h = this.lean && firstHint('lean');
+      const h = this.lean && firstHint(this.v.gear === 'R' || this.rearLook() ? 'leanRear' : 'lean');
       if (h) this.toast(h, 2.6);
     };
     $('btn-view').onclick = () => {
@@ -379,7 +381,7 @@ export class DriveScreen {
       const tip = this.fork.root.worldToLocal(this.fork.forkTips.getWorldPosition(_tip));
       const e0 = this.fork.eyeBaseTo(_eye);
       // 왼쪽 포크 바깥 날과 파렛트 왼쪽 면 사이, 포크 끝 조금 앞을 봄: 둘이 한 화면에 (강사 검수 3차 보류 → 6차)
-      const g = cabGaze(this.v.gear, this.v.steer, this.v.speed, this.lean, { eye: e0, tip: leanAim(tip, FORKLIFT.forkZ + FORKLIFT.forkW / 2, PALLET_DIM.size / 2) });
+      const g = cabGaze(this.v.gear, this.v.steer, this.v.speed, this.lean, { eye: e0, tip: leanAim(tip, FORKLIFT.forkZ + FORKLIFT.forkW / 2, PALLET_DIM.size / 2) }, this.rearLook());
       const s = 1 - Math.exp(-dt / GAZE_T);
       const gz = this.gaze;
       // 각은 짧은 쪽으로 돌기 (뒤돌아보기 ±180° 근처)

@@ -104,3 +104,41 @@ describe('몸 내밀기 저절로 풀림 (LEAN_MAX_SPEED) [6차 재검토 빈 �
     for (const s of [LEAN_MAX_SPEED + 0.01, -(LEAN_MAX_SPEED + 0.01), 3]) expect(leanHolds(s)).toBe(false);
   });
 });
+
+// ---- 후진 몸 내밀기: 왼쪽 뒷바퀴와 그 옆 선 [강사 최종 2026-12-04 §5-1] ----
+import { REAR_LEAN_AIM, REAR_LEAN_EYE } from '../src/app/cabCamera';
+
+describe('rear lean (R, or the 뒷바퀴 일자 step)', () => {
+  const e0 = { x: -FORKLIFT.eye.back, y: FORKLIFT.eye.up, z: 0 };
+  const aim = { eye: e0, tip: { x: 1.5, y: 0.2, z: -0.3 } };
+  /** 시선 방향과 점 사이 각 (rad) */
+  function off(g: ReturnType<typeof cabGaze>, p: { x: number; y: number; z: number }) {
+    const e = { x: e0.x + g.eye.x, y: e0.y + g.eye.y, z: e0.z + g.eye.z };
+    const d = { x: Math.cos(g.pitch) * Math.cos(g.yaw), y: Math.sin(g.pitch), z: -Math.cos(g.pitch) * Math.sin(g.yaw) };
+    const v = { x: p.x - e.x, y: p.y - e.y, z: p.z - e.z };
+    const n = Math.hypot(v.x, v.y, v.z);
+    return Math.acos((d.x * v.x + d.y * v.y + d.z * v.z) / n);
+  }
+  test('in R the head goes out past the left rear post and looks back down at the left rear wheel', () => {
+    const g = cabGaze('R', 0, 0, true, aim);
+    // 뒷기둥 바깥면 약 −0.57에서 15~20cm 바깥
+    expect(g.eye.z).toBeLessThanOrEqual(-0.57 - 0.15);
+    expect(g.eye.z).toBeGreaterThanOrEqual(-0.57 - 0.2);
+    expect(Math.abs(g.yaw)).toBeGreaterThan(120 * deg);
+    expect(g.pitch).toBeLessThan(-35 * deg);
+    // 뒷바퀴 접지점과 바퀴 바깥 40cm 땅(선)이 세로 화각 62°의 반 안
+    const wheel = { x: -FORKLIFT.wheelbase, y: 0, z: -FORKLIFT.treadR / 2 };
+    expect(off(g, wheel)).toBeLessThan(28 * deg);
+    expect(off(g, { x: -FORKLIFT.wheelbase, y: 0, z: wheel.z - 0.4 })).toBeLessThan(28 * deg);
+    expect(g.eye).toEqual(REAR_LEAN_EYE);
+    expect(REAR_LEAN_AIM.x).toBeLessThan(-FORKLIFT.wheelbase);
+  });
+  test('F and N still look at the fork; the rear flag turns N into the rear-wheel view', () => {
+    for (const gear of ['F', 'N'] as const) {
+      expect(cabGaze(gear, 0, 0, true, aim).eye).toEqual(LEAN_EYE);
+      expect(cabGaze(gear, 0, 0, true, aim, true).eye).toEqual(REAR_LEAN_EYE);
+    }
+    // 몸 내밀기 안 하면 rear 깃발은 상관없음
+    expect(cabGaze('N', 0, 0, false, aim, true).eye).toEqual({ x: 0, y: 0, z: 0 });
+  });
+});

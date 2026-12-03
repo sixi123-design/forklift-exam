@@ -20,6 +20,7 @@ import { primeAudio, whistle } from '../ui/signal';
 import type { DriveScreen } from './driveScreen';
 import { Shop } from './shop';
 import { ACTION_LABEL, menu, type Action, type Phase } from './flow';
+import { firstHint } from '../ui/firstHint';
 import { HomeUi } from './homeUi';
 import { gate, MODE_SPECS, SECTIONS, type ModeSpec } from './modes';
 
@@ -105,6 +106,7 @@ export class ModeApp {
     };
     this.home = new HomeUi(this);
     screen.onStep = (ev, dt) => this.onStep(ev, dt);
+    screen.rearLook = () => this.mode === 'tutorial' && !!this.tutor?.current?.rearLean && !this.tutor.cleared;
     document.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
       if (b && !(b as HTMLButtonElement).disabled) this.act(b.dataset.act!, b.dataset);
@@ -385,6 +387,10 @@ export class ModeApp {
         this.slow = !this.slow;
         this.screen.timeScale = this.slow ? 0.5 : 1;
         this.panelKey = '';
+        if (this.slow) {
+          const h = firstHint('slow');
+          if (h) this.screen.toast(h, 2.6);
+        }
         return;
       case 'settings':
         // 운전 중 설정 [8차]: 메뉴를 닫고 같은 설정 창. 시뮬은 메뉴를 열 때처럼 멈춘 채 (실제 시험은 안 멈춤)
