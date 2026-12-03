@@ -89,6 +89,44 @@ describe('감독위원 모델', () => {
     for (let i = 0; i < 120; i++) ex.update(1 / 60, 2 + i / 60, look);
     expect(y()).toBeLessThan(1.0);
   });
+  it('새 판(reset): 실격 신호·시작 준비가 모두 풀리고 팔이 내려옴 [6차 재검토 빈 곳]', async () => {
+    const { ExaminerView } = await load();
+    const ex = new ExaminerView([[0, 0], [5, 0], [10, 0]]);
+    const look = new THREE.Vector3(0, 0, 10);
+    ex.signal(0);
+    ex.ready(ex.timer, true);
+    for (let i = 0; i < 60; i++) ex.update(1 / 60, i / 60, look);
+    expect(ex.people[0].raiseTarget).toBe(1);
+    expect(ex.people[ex.timer].watch.visible).toBe(true);
+    ex.reset();
+    for (const p of ex.people) {
+      expect(p.raiseTarget).toBe(0);
+      expect(p.readyTarget).toBe(0);
+      expect(p.watch.visible).toBe(false);
+    }
+    // 팔이 다시 허벅지 옆으로
+    const hand = ex.people[0].watch.parent!;
+    for (let i = 0; i < 150; i++) ex.update(1 / 60, 1 + i / 60, look);
+    ex.people[0].root.updateMatrixWorld(true);
+    expect(hand.getWorldPosition(new THREE.Vector3()).y).toBeLessThan(1.0);
+  });
+  it('치우기(dispose): 그린 형상을 모두 반납 (재질은 공용 캐시라 그대로)', async () => {
+    const { ExaminerView } = await load();
+    const ex = new ExaminerView([[0, 0], [5, 0]]);
+    const geos = new Set<THREE.BufferGeometry>();
+    ex.group.traverse((o) => (o as THREE.Mesh).isMesh && geos.add((o as THREE.Mesh).geometry));
+    expect(geos.size).toBeGreaterThan(0);
+    const gone = new Set<THREE.BufferGeometry>();
+    for (const g of geos) g.addEventListener('dispose', () => gone.add(g));
+    let matGone = 0;
+    ex.group.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+      if ((o as THREE.Mesh).isMesh && m) m.addEventListener('dispose', () => matGone++);
+    });
+    ex.dispose();
+    expect(gone.size).toBe(geos.size);
+    expect(matGone).toBe(0);
+  });
   it('평소 동작: 10초 동안 손·머리가 조금씩 움직이고 NaN이 없음', async () => {
     const { Person } = await load();
     const p = new Person(false);

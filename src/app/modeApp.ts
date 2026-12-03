@@ -386,8 +386,18 @@ export class ModeApp {
         this.screen.timeScale = this.slow ? 0.5 : 1;
         this.panelKey = '';
         return;
+      case 'settings':
+        // 운전 중 설정 [8차]: 메뉴를 닫고 같은 설정 창. 시뮬은 메뉴를 열 때처럼 멈춘 채 (실제 시험은 안 멈춤)
+        this.sheet(null);
+        return this.home.openSettings();
       default:
         this.home.act(a, d);
+        // 설정·결제 창을 닫았으면 운전으로 돌아감: 레버 방향을 바꿨으면 레슨 지시 글자도 바로 [8차]
+        if (!this.home.open && $('sheet').hidden && (this.phase === 'drive' || this.phase === 'demo' || this.phase === 'check')) {
+          this.ctx.flip = leverFlip();
+          this.panelKey = '';
+          this.screen.paused = !(this.phase === 'drive' || this.phase === 'demo');
+        }
     }
   }
 

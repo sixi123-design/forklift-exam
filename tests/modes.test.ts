@@ -19,6 +19,14 @@ test('flow has retry and pick from every state (no dead ends)', () => {
   expect(menu('drive', 'tutorial')).toContain('demo');
 });
 
+test('운전·시범 메뉴에 설정 (레버 방향·소리), 홈·결과·준비 중·점검엔 없음 [8차]', () => {
+  for (const m of MODE_ORDER) {
+    for (const p of ['drive', 'demo'] as Phase[]) if (p !== 'demo' || m === 'tutorial') expect(menu(p, m), `${m} ${p}`).toContain('settings');
+    // 시작 점검은 조작부(메뉴 버튼)가 가려진 카드 화면: 운전으로 들어가면 메뉴에서
+    for (const p of ['pick', 'lessons', 'prep', 'check', 'result'] as Phase[]) expect(menu(p, m), `${m} ${p}`).not.toContain('settings');
+  }
+});
+
 test('modes: timing only in exam modes, examiner only in the real exam, one gate function', () => {
   expect(MODE_SPECS.free.flags.timeLimit).toBe(false);
   expect(MODE_SPECS.tutorial.flags.timeLimit).toBe(false);

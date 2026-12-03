@@ -20,6 +20,7 @@ import { driveBlend, type DriveView } from '../sim/poseBlend';
 import { makeRig, stepRig, type Rig } from '../sim/rig';
 import type { Gear, Vehicle } from '../sim/vehicle';
 import { buzz } from '../ui/buzz';
+import { firstHint } from '../ui/firstHint';
 import { MachineSound, type SoundState } from '../ui/machineSound';
 import { Pedal, SteeringWheel } from '../ui/driveControls';
 import { Pad } from '../ui/gamepad';
@@ -192,8 +193,17 @@ export class DriveScreen {
       };
     }
     $('btn-park').onclick = () => !this.locked && (this.v.parking = !this.v.parking);
-    $('btn-lean').onclick = () => (this.lean = !this.lean);
-    $('btn-view').onclick = () => (this.chase = !this.chase);
+    // 처음 누를 때만 무엇을 하는지 한 줄 (기기마다 한 번) [8차]
+    $('btn-lean').onclick = () => {
+      this.lean = !this.lean;
+      const h = this.lean && firstHint('lean');
+      if (h) this.toast(h, 2.6);
+    };
+    $('btn-view').onclick = () => {
+      this.chase = !this.chase;
+      const h = this.chase && firstHint('view');
+      if (h) this.toast(h, 2.6);
+    };
     addEventListener('keydown', (e) => {
       if (e.repeat || this.locked || this.paused) return;
       if (e.code === 'KeyF') this.v.setGear('F');
@@ -217,11 +227,11 @@ export class DriveScreen {
     c.tilt = this.mast.tilt;
   }
 
-  toast(msg: string) {
+  toast(msg: string, sec = 1.4) {
     const t = $('toast');
     t.textContent = msg;
     t.hidden = false;
-    this.toastT = 1.4;
+    this.toastT = sec;
   }
 
   frame(dt: number, aspect: number) {

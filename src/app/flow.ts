@@ -6,8 +6,8 @@ import type { ModeKey } from '../core/ruleEngine';
 import { MODE_SPECS } from './modes';
 
 export type Phase = 'pick' | 'lessons' | 'prep' | 'check' | 'drive' | 'demo' | 'result';
-/** retry 다시 하기(같은 판·같은 레슨 처음부터) · pick 홈으로 · section 구간 다시 하기 · finish 그만하고 결과 보기 · lessons 레슨 목록 · demo 시범 보기 · stopDemo 시범 그만 */
-export type Action = 'retry' | 'pick' | 'section' | 'finish' | 'lessons' | 'demo' | 'stopDemo';
+/** retry 다시 하기(같은 판·같은 레슨 처음부터) · pick 홈으로 · section 구간 다시 하기 · finish 그만하고 결과 보기 · lessons 레슨 목록 · demo 시범 보기 · stopDemo 시범 그만 · settings 설정(레버 방향·소리·화질, 8차) */
+export type Action = 'retry' | 'pick' | 'section' | 'finish' | 'lessons' | 'demo' | 'stopDemo' | 'settings';
 
 export function menu(phase: Phase, mode: ModeKey): Action[] {
   const s = MODE_SPECS[mode];
@@ -20,14 +20,15 @@ export function menu(phase: Phase, mode: ModeKey): Action[] {
     case 'check':
       return ['retry', 'pick'];
     case 'demo':
-      return ['stopDemo', 'retry', 'pick'];
+      return ['stopDemo', 'retry', 'settings', 'pick'];
     case 'drive': {
       const a: Action[] = ['retry'];
       if (mode === 'tutorial') a.push('demo', 'lessons');
       if (s.sections) a.push('section');
       // 실제 시험은 중간에 결과를 볼 수 없음 (시험처럼). 끝내려면 다시 하기·홈으로
       if (mode === 'free' || mode === 'practice') a.push('finish');
-      a.push('pick');
+      // 운전 중에도 레버 방향·소리를 바꿈 (홈까지 나가지 않게) [7차 보고 → 8차]
+      a.push('settings', 'pick');
       return a;
     }
     case 'result':
@@ -43,4 +44,5 @@ export const ACTION_LABEL: Record<Action, string> = {
   lessons: '레슨 목록',
   demo: '시범 보기',
   stopDemo: '시범 그만',
+  settings: '설정',
 };

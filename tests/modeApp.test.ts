@@ -1,0 +1,125 @@
+/**
+ * 판을 여는 문 하나 (ModeApp.begin) [6차 재검토 빈 곳]: 이용권이 없으면 판이 열리지 않고 홈 + 결제 창.
+ * 노드 환경이라 화면 요소는 아주 얇게 흉내 내고, 운전 화면(DriveScreen)은 부른 것만 적는 가짜를 씀.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { installFakeStorage } from './fakeStorage';
+
+class El {
+  hidden = false;
+  innerHTML = '';
+  textContent = '';
+  dataset: Record<string, string> = {};
+  style: Record<string, string> = {};
+  onclick: unknown = null;
+  classList = { toggle() {}, add() {}, remove() {}, contains: () => false };
+  querySelector() {
+    return null;
+  }
+  querySelectorAll() {
+    return [];
+  }
+  focus() {}
+}
+let els: Map<string, El>;
+function fakeDom() {
+  els = new Map();
+  const doc = {
+    hidden: false,
+    body: new El(),
+    getElementById: (id: string) => {
+      if (!els.has(id)) els.set(id, new El());
+      return els.get(id);
+    },
+    addEventListener() {},
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    createElement: () => new El(),
+  };
+  (globalThis as unknown as { document: unknown }).document = doc;
+}
+
+function fakeScreen() {
+  const calls: string[] = [];
+  const judge = { signal: () => calls.push('signal'), startCheck: true, stage: 'ready' };
+  const rig = { judge, v: {}, mast: {}, load: { events: [] }, c: {} };
+  return {
+    calls,
+    screen: {
+      rig,
+      judge,
+      onStep: null,
+      paused: true,
+      locked: false,
+      timeScale: 1,
+      failToasts: true,
+      finishToast: true,
+      examiner: null,
+      lean: false,
+      sound: { click() {} },
+      setRig: () => calls.push('setRig'),
+      setExaminer: (on: boolean) => calls.push(`examiner:${on}`),
+      toast() {},
+    },
+  };
+}
+
+async function boot(pro: boolean) {
+  vi.resetModules();
+  installFakeStorage();
+  if (pro) localStorage.setItem('fk-license', JSON.stringify({ key: 'TEST-KEY', at: 1 }));
+  fakeDom();
+  const { ModeApp } = await import('../src/app/modeApp');
+  const f = fakeScreen();
+  const app = new ModeApp(f.screen as never);
+  return { app, calls: f.calls, modal: () => els.get('modal') ?? new El() };
+}
+
+describe('문 하나 (ModeApp.begin)', () => {
+  beforeEach(() => vi.resetModules());
+
+  it('이용권 없이 실제 시험: 판이 안 열리고 홈 + 결제 창 (판 리그를 안 만듦)', async () => {
+    const { app, calls, modal } = await boot(false);
+    expect(app.begin('exam')).toBe(false);
+    expect(app.phase).toBe('pick');
+    expect(calls).not.toContain('setRig');
+    expect(modal().hidden).toBe(false);
+    expect(modal().innerHTML).toContain('payBuy');
+    expect(modal().innerHTML).not.toContain('payFree');
+  });
+
+  it('이용권 없이 연습 시험: 판이 안 열리고 결제 창에 오늘 무료 1판', async () => {
+    const { app, calls, modal } = await boot(false);
+    expect(app.begin('practice')).toBe(false);
+    expect(calls).not.toContain('setRig');
+    expect(modal().innerHTML).toContain('payFree');
+  });
+
+  it('무료 모드(자유 연습·배우기)는 이용권 없이 열림', async () => {
+    const { app, calls } = await boot(false);
+    expect(app.begin('free')).toBe(true);
+    expect(app.phase).toBe('drive');
+    expect(calls).toContain('setRig');
+    expect(app.begin('tutorial')).toBe(true);
+    expect(app.phase).toBe('lessons');
+  });
+
+  it('다시 하기·구간 다시 하기도 같은 문을 지남 (이용권 없이 실제 시험으로 못 감)', async () => {
+    const { app, calls } = await boot(false);
+    app.begin('free');
+    app.mode = 'exam';
+    calls.length = 0;
+    app.act('retry', {});
+    expect(app.phase).toBe('pick');
+    expect(calls).not.toContain('setRig');
+  });
+
+  it('이용권이 있으면 실제 시험은 시작 점검부터, 감독관을 세움', async () => {
+    const { app, calls, modal } = await boot(true);
+    expect(app.begin('exam')).toBe(true);
+    expect(app.phase).toBe('check');
+    expect(calls).toContain('setRig');
+    expect(calls).toContain('examiner:true');
+    expect(modal().innerHTML).not.toContain('payBuy');
+  });
+});
