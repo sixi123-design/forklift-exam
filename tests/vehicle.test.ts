@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { FORKLIFT } from '../src/config/forklift';
 import type { P } from '../src/sim/course/courseGeo';
-import { Vehicle } from '../src/sim/vehicle';
+import { LOADED_BRAKE, Vehicle } from '../src/sim/vehicle';
 
 const start = { frontAxle: { x: 0, z: 0 }, heading: 0 };
 const run = (v: Vehicle, s: number) => {
@@ -157,4 +157,21 @@ test('wheel rects: front fixed, rear turned by steer', () => {
   const ang = (q: P[]) => Math.atan2(q[0].z - q[3].z, q[0].x - q[3].x);
   expect(ang(r[0])).toBeCloseTo(0, 6);
   expect(Math.abs(ang(r[2]))).toBeCloseTo(0.5, 6);
+});
+
+test('loaded brake is longer', () => {
+  const stopDist = (scale: number) => {
+    const v = new Vehicle(FORKLIFT, start);
+    v.parking = false;
+    v.setGear('F');
+    v.speed = 3;
+    v.brakeScale = scale;
+    v.input = { wheelDelta: 0, steerRate: 0, accel: 0, brake: 1 };
+    const x0 = v.frontAxle.x;
+    run(v, 3);
+    expect(v.speed).toBe(0);
+    return v.frontAxle.x - x0;
+  };
+  expect(LOADED_BRAKE).toBe(0.9);
+  expect(stopDist(LOADED_BRAKE)).toBeGreaterThan(stopDist(1));
 });

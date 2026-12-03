@@ -66,6 +66,9 @@ export const VEHICLE_PARAMS: VehicleParams = {
   stopSpeed: 0.05,
 };
 
+/** 짐을 실었을 때 제동 배율 [가정] 강사 검수 3차 대상 */
+export const LOADED_BRAKE = 0.9;
+
 export class Vehicle {
   readonly p: VehicleParams;
   /** 핸들 각 : 바퀴 각 */
@@ -81,6 +84,8 @@ export class Vehicle {
   speed = 0;
   gear: Gear = 'N';
   parking = true;
+  /** 제동 감속 배율. 짐을 실으면 LoadSim이 LOADED_BRAKE로 바꿈 */
+  brakeScale = 1;
   rpm: number;
   /** 앞바퀴가 굴러간 각 (렌더용) */
   roll = 0;
@@ -173,7 +178,7 @@ export class Vehicle {
       v = Math.abs(v - goal) <= dv ? goal : v - Math.sign(v - goal) * dv;
     }
     if (brake > 0.5) {
-      const dv = p.brakeDecel * ((brake - 0.5) / 0.5) * dt;
+      const dv = p.brakeDecel * this.brakeScale * ((brake - 0.5) / 0.5) * dt;
       v = Math.abs(v) <= dv ? 0 : v - Math.sign(v) * dv;
     }
     // 주차브레이크: 공회전 기어감은 잡고, 가속을 밟으면 그만큼 끌려감 (최대 parkDrag)

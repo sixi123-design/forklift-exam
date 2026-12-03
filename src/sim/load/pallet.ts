@@ -52,6 +52,8 @@ const MAX_YAW = 10 * deg;
 /** 닿음 여유 (m) */
 const TOUCH = 0.005;
 const S = PALLET_DIM.size;
+/** 실은 파렛트 미끄러짐: 나무-강철 마찰 [가정] */
+export const SLIDE = { mu: 0.35, g: 9.81 };
 /** 구멍 바닥·천장 (파렛트 바닥면 기준) */
 const FLOOR = PALLET_DIM.bottom;
 const CEIL = PALLET_DIM.bottom + PALLET_DIM.gap;
@@ -93,6 +95,10 @@ export class Pallet {
   private inserted = false;
   /** 포크에서 내려놓았고 포크가 아직 안 빠짐: 빠지는 순간 place */
   private pending: Pending | null = null;
+  /** 포크를 따라 앞으로 미끄러지는 속도 (m/s), 실린 동안만 */
+  private sv = 0;
+  /** 마지막 step의 포크 (slide가 포크 길이·방향을 알기 위해) */
+  private fork: ForkCtx | null = null;
 
   constructor(
     readonly id: 'moving' | 'std',
@@ -106,6 +112,7 @@ export class Pallet {
   /** 받침 높이를 아는 쪽(LoadSim)이 supportAt(x, z) → {top, kind}를 넘김. 사건을 돌려줌 */
   step(f: ForkCtx, moved: { dx: number; dz: number; dh: number }, supportAt: (x: number, z: number) => SupportHit): LoadEvent[] {
     if (this.state === 'fallen') return [];
+    this.fork = f;
     const ev: LoadEvent[] = [];
     const fx = Math.cos(f.heading);
     const fz = Math.sin(f.heading);
@@ -155,16 +162,14 @@ export class Pallet {
         this.state = 'forks';
         this.support = null;
         this.pending = null;
+        this.sv = 0;
         ev.push({ t: 'pickup', shortfall: tf.gap });
       }
     } else if (this.state === 'forks') {
       // 내려놓음
       this.pose.y = sup.top;
       if (sup.kind === 'drum' && sup.c && Math.hypot(this.pose.x - sup.c.x, this.pose.z - sup.c.z) > DRUM_R) {
-        this.state = 'fallen';
-        this.support = null;
-        this.inserted = false;
-        ev.push({ t: 'fall' });
+        ev.push(this.drop());
         return ev;
       }
       this.state = 'rest';
@@ -172,6 +177,34 @@ export class Pallet {
       this.pending = { on: sup.kind, c: sup.c, heading: sup.heading };
     }
     return ev;
+  }
+
+  /**
+   * 실린 동안만: 차 가속도 accel(m/s², 앞 +)과 마스트 tilt(+후경)로 gap 갱신.
+   * 포크 끝 너머로 중심이 나가면 fall. 포크 위에서만 부를 것 (LoadSim)
+   */
+  slide(dt: number, accel: number, tilt: number): LoadEvent[] {
+    if (this.state !== 'forks' || !this.fork) return [];
+    const { mu, g } = SLIDE;
+    const aIn = -accel; // 포크를 따라 앞으로 미는 힘 (감속하면 +)
+    const lim = g * (mu * Math.cos(tilt) + Math.sin(tilt)); // 버티는 힘 (후경이면 커짐)
+    if (aIn > lim) this.sv += (aIn - lim) * dt;
+    else this.sv = Math.max(0, this.sv - g * mu * dt);
+    const d = this.sv * dt;
+    if (d <= 0) return [];
+    // 뒤쪽은 백레스트가 막으므로 gap은 줄지 않음 (sv ≥ 0). 자세도 포크를 따라 같이 옮겨 step과 맞춘다
+    this.gap += d;
+    this.shove(Math.cos(this.fork.heading), Math.sin(this.fork.heading), d);
+    if (this.gap + S / 2 > this.fork.m.forkLen) return [this.drop()];
+    return [];
+  }
+
+  /** 떨어짐: 포크·받침에서 풀림 */
+  private drop(): LoadEvent {
+    this.state = 'fallen';
+    this.support = null;
+    this.inserted = false;
+    return { t: 'fall' };
   }
 
   /** 들어갈 수 있나: 방향·좌우·높이 (들어간 구간 양 끝에서 포크가 구멍 바닥~천장 사이) */

@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { FORKLIFT } from '../src/config/forklift';
 import { forkGeom } from '../src/sim/mast';
 import { DRUM_H, DRUM_R, holeSlack, PALLET_DIM, PALLET_H } from '../src/sim/load/props';
-import { Pallet, toFork, type LoadEvent, type PalletPose, type SupportHit } from '../src/sim/load/pallet';
+import { Pallet, SLIDE, toFork, type LoadEvent, type PalletPose, type SupportHit } from '../src/sim/load/pallet';
 
 const m = FORKLIFT;
 const deg = Math.PI / 180;
@@ -248,4 +248,68 @@ test('placed off drum center falls', () => {
   const n = r.events.length;
   r.drive(-1);
   expect(r.events.length).toBe(n);
+});
+
+/** 실은 파렛트: 포크 끝까지 꽂고 들어올린 상태 (gap 0) */
+function carried(shortfall = 0) {
+  const p = new Pallet('moving', onDrum(), 'drum');
+  const r = new Rig(p);
+  r.drive(0.05 + m.forkLen - shortfall);
+  r.raise(0.1);
+  expect(p.state).toBe('forks');
+  return { p, r };
+}
+/** 매 스텝 slide 후 step (LoadSim 순서). 사건을 모아 돌려줌 */
+function brakeFor(p: Pallet, r: Rig, secs: number, accel: number, tilt: number) {
+  const ev: LoadEvent[] = [];
+  r.tilt = tilt;
+  for (let i = 0; i < secs * 60; i++) {
+    ev.push(...p.slide(1 / 60, accel, tilt));
+    ev.push(...r.step(0));
+  }
+  return ev;
+}
+
+test('forward tilt hard brake slides', () => {
+  const { p, r } = carried();
+  const g0 = p.gap;
+  brakeFor(p, r, 0.5, -3.5, -6 * deg);
+  // sv = (3.5 − lim)·t, lim = g(mu cos6° + sin(−6°)) ≈ 2.39 → 거리 ≈ 0.5·1.1·0.25 ≈ 0.14
+  expect(p.gap - g0).toBeGreaterThan(0.1);
+  expect(p.gap - g0).toBeLessThan(0.2);
+});
+
+test('slide then step keeps the slid gap (pose follows)', () => {
+  const { p, r } = carried();
+  p.slide(0.2, -3.5, -6 * deg);
+  const g = p.gap;
+  expect(g).toBeGreaterThan(0);
+  r.step(0);
+  expect(p.gap).toBeCloseTo(g, 9);
+  expect(toFork(p.pose, r.ctx()).gap).toBeCloseTo(g, 9);
+});
+
+test('back tilt never slides', () => {
+  const { p, r } = carried();
+  const g0 = p.gap;
+  brakeFor(p, r, 1, -3.5, 5 * deg);
+  expect(p.gap).toBeCloseTo(g0, 9);
+});
+
+test('normal driving never slides', () => {
+  const { p, r } = carried();
+  const g0 = p.gap;
+  brakeFor(p, r, 3, -1.0, 0);
+  brakeFor(p, r, 3, 1.0, 0);
+  expect(p.gap).toBeCloseTo(g0, 9);
+  expect(SLIDE.mu).toBe(0.35);
+});
+
+test('slides off the tips -> fall once', () => {
+  const { p, r } = carried();
+  const ev = brakeFor(p, r, 5, -3.5, -6 * deg);
+  expect(ev.filter((e) => e.t === 'fall').length).toBe(1);
+  expect(p.state).toBe('fallen');
+  // 떨어진 뒤엔 더 나지 않음
+  expect(p.slide(1 / 60, -3.5, -6 * deg)).toEqual([]);
 });
