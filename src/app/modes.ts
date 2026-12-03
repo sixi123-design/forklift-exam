@@ -1,6 +1,6 @@
 /**
  * 모드 표 (설계 §9, 6단계): 판정 플래그·시작 점검·1분 출발·감독관·채점 여부를 한 곳에.
- * 이용권은 canStart 하나로만 묻는다 → 7단계(결제·하루 무료판)가 여기만 바꾼다.
+ * 이용권은 gate·canStart 하나로만 묻는다 (7단계: 결제·하루 무료판).
  */
 import { EXAM, FREE, PRACTICE, TUTORIAL, type ModeFlags, type ModeKey } from '../core/ruleEngine';
 
@@ -33,12 +33,31 @@ export const MODE_SPECS: Record<ModeKey, ModeSpec> = {
 };
 export const MODE_ORDER: readonly ModeKey[] = ['tutorial', 'free', 'practice', 'exam'];
 
+/** 이용권 상태 (src/app/shop.ts가 모음). 판을 여는 문(ModeApp.begin)은 이것만 본다 */
+export interface Access {
+  /** 구매 코드로 연 이용권 */
+  pro: boolean;
+  /** 오늘 무료 연습 시험 1판이 남았나 (dailyPass) */
+  passLeft: boolean;
+  /** 결제 창에서 '오늘 무료 1판 하기'를 골라 받은 표 (오늘 것, 아직 안 씀) */
+  ticket: boolean;
+  /** 공개판 + 검로드 미연결의 테스트 결제: 이번 접속에 이 모드 */
+  test: ModeKey | null;
+}
+/** open 바로 열림 · offer 결제 창에 '오늘 무료 1판 하기'도 · locked 결제 창 */
+export type Gate = 'open' | 'offer' | 'locked';
+
 /**
- * 이 모드를 열 수 있나. 6단계는 모두 열림 (임시 고르기 화면).
- * 7단계: 연습 시험 = 구매 또는 하루 무료판(dailyPass.passLeft), 실제 시험 = 구매(entitlement.isLocked)를 여기에 건다.
+ * 무료·유료 표 (설계 §9) 한 곳. 배우기·자유 연습은 언제나 무료.
+ * 연습 시험 = 이용권 또는 하루 무료 1판(결제 창에서 골라야 씀), 실제 시험 = 이용권만.
  */
-export function canStart(_mode: ModeKey): boolean {
-  return true;
+export function gate(mode: ModeKey, a: Access): Gate {
+  if (mode === 'tutorial' || mode === 'free' || a.pro || a.test === mode) return 'open';
+  if (mode === 'practice' && a.passLeft) return a.ticket ? 'open' : 'offer';
+  return 'locked';
+}
+export function canStart(mode: ModeKey, a: Access): boolean {
+  return gate(mode, a) === 'open';
 }
 
 /** 구간 다시 하기 목록 (자유 연습): 자동 운전 표시까지 빨리 감음. from 없음 = 처음부터 */

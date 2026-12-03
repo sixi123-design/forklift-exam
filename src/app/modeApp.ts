@@ -18,6 +18,7 @@ import { checkHtml, lessonPanelHtml, lessonsHtml, pickHtml, prepHtml, sectionsHt
 import { resultHtml } from '../ui/resultView';
 import { primeAudio, whistle } from '../ui/signal';
 import type { DriveScreen } from './driveScreen';
+import { Shop } from './shop';
 import { menu, type Action, type Phase } from './flow';
 import { canStart, MODE_SPECS, SECTIONS, type ModeSpec } from './modes';
 
@@ -44,6 +45,8 @@ const HINT: Record<string, string> = {
 };
 
 export class ModeApp {
+  /** 이용권 상태 (7단계): 문(begin)이 묻는다 */
+  readonly shop = new Shop();
   phase: Phase = 'pick';
   mode: ModeKey = 'free';
   lesson: Lesson<LessonCtx> | null = null;
@@ -162,7 +165,7 @@ export class ModeApp {
    * from: 그 구간부터 (자동 운전 빨리 감기). lessonId: 배우기의 그 레슨.
    */
   begin(mode: ModeKey, opt: { from?: Mark; skipCheck?: boolean; lessonId?: string; notice?: string | null } = {}): boolean {
-    if (!canStart(mode)) {
+    if (!canStart(mode, this.shop.access())) {
       this.showPick();
       return false;
     }

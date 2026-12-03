@@ -27,7 +27,7 @@ test('modes: timing only in exam modes, examiner only in the real exam, one gate
   expect(MODE_SPECS.practice.flags.failEnds).toBe(false);
   expect(MODE_SPECS.free.flags.failEnds).toBe(false);
   expect(MODE_ORDER.filter((m) => MODE_SPECS[m].examiner)).toEqual(['exam']);
-  for (const m of MODE_ORDER) expect(canStart(m)).toBe(true);
+  for (const m of MODE_ORDER) expect(canStart(m, { pro: true, passLeft: false, ticket: false, test: null })).toBe(true);
   for (const s of SECTIONS) if (s.from) expect(MARKS).toContain(s.from);
 });
 
