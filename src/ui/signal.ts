@@ -3,6 +3,7 @@
  * 소리를 못 내는 창이면 조용히 넘어감 (표시는 화면이 함).
  * 브라우저는 사람이 누른 순간에만 소리를 열어 주므로 첫 터치·클릭·키에서 장치를 만들고 깨운다 (unlockAudio).
  * 아이폰: audioSession 'playback'(iOS 17+)이면 무음 스위치를 켜도 들림, 그 아래는 무음 <audio>를 같이 틀어 둠 (굴착앱 audio.ts).
+ * 운전석 화면(wantAudio)에서만 깨움: 홈에서 누르는 것만으로 다른 앱 음악이 끊기지 않게.
  */
 import { loadFlag, saveRaw } from './prefs';
 
@@ -15,7 +16,24 @@ export function soundOn(): boolean {
 export function setSound(v: boolean): void {
   on = v;
   saveRaw('fk-sound', v ? '1' : '0');
-  if (v) primeAudio();
+  if (v && wanted) primeAudio();
+  else if (!v) {
+    // 끄면 장치를 쉬고 아이폰 무음 반복도 멈춤 (배터리·잠금 화면 '재생 중') [최종 검토 M1]
+    restAudio();
+    silentEl?.pause();
+  }
+}
+
+/** 앱이 소리를 낼 화면인가 (운전석: 운전·시범·시작 점검). ModeApp.setPhase가 알림 */
+let wanted = false;
+/**
+ * 운전석에 들어갈 때 참: 누른 순간(카드·다시 하기)이면 그 자리에서 장치를 열고 깨움.
+ * 홈·목록·결과에서는 눌러도 장치를 안 깨움: 아이폰 'playback' 세션이 다른 앱 음악을 끊지 않게 [최종 검토 M2]
+ */
+export function wantAudio(b: boolean): void {
+  if (b === wanted) return;
+  wanted = b;
+  if (b) primeAudio();
 }
 
 /** 지금 소리 장치 (없으면 null: 아직 아무것도 안 누름·못 냄) */
@@ -102,7 +120,7 @@ export function unlockAudio(): void {
   if (unlockOn || typeof document === 'undefined') return;
   unlockOn = true;
   const onGesture = () => {
-    if (!on) return;
+    if (!on || !wanted) return;
     if (!ctx || ctx.state !== 'running' || (silentEl && silentEl.paused)) primeAudio();
   };
   for (const ev of ['pointerdown', 'touchend', 'click', 'keydown']) document.addEventListener(ev, onGesture, { capture: true, passive: true });

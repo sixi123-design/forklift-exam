@@ -13,14 +13,14 @@ import { makeReport, recordResult } from '../sim/resultReport';
 import { FastForward, makeRig } from '../sim/rig';
 import { StartCheck, type CheckItem } from '../sim/startCheck';
 import { Tutor, type Lesson } from '../sim/tutorial';
+import { firstHint } from '../ui/firstHint';
 import { leverFlip } from '../ui/prefs';
 import { checkHtml, lessonPanelHtml, lessonsHtml, prepHtml, sectionsHtml, sheetHtml, STAGE_GUIDE } from '../ui/modeViews';
 import { resultHtml } from '../ui/resultView';
-import { primeAudio, whistle } from '../ui/signal';
+import { primeAudio, wantAudio, whistle } from '../ui/signal';
 import type { DriveScreen } from './driveScreen';
 import { Shop } from './shop';
 import { ACTION_LABEL, menu, type Action, type Phase } from './flow';
-import { firstHint } from '../ui/firstHint';
 import { HomeUi } from './homeUi';
 import { gate, MODE_SPECS, SECTIONS, type ModeSpec } from './modes';
 
@@ -166,6 +166,8 @@ export class ModeApp {
     const driving = p === 'drive' || p === 'demo';
     this.screen.paused = !driving;
     this.screen.locked = p === 'demo';
+    // 운전석에 들어가면 (누른 순간이면 그 자리에서) 소리 장치를 깨움. 홈·결과에선 안 깨움 [최종 검토 M2]
+    wantAudio(this.hearsEngine);
     if (driving) this.overlay(null);
     if (!driving) this.hints(NO_HINTS);
     $('lesson').hidden = !(driving && this.mode === 'tutorial');
