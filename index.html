@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="도전! 지게차" />
+    <title>도전! 지게차 실기</title>
+    <script type="module" crossorigin src="./assets/index-Cc3bwEh1.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-tNZ6X2TX.css">
+  </head>
+  <body>
+    <div id="app"></div>
+    <div class="hud" id="hud">
+      <div class="top-bar">
+        <div class="gear" id="gear-box" role="group" aria-label="전후진">
+          <button data-gear="F">F<small>전진</small></button>
+          <button data-gear="N">N<small>중립</small></button>
+          <button data-gear="R">R<small>후진</small></button>
+        </div>
+        <button class="chip" id="btn-park"><i></i>주차<span class="long">브레이크</span><b id="park-st">걸림</b></button>
+        <button class="chip" id="btn-lean">몸 내밀기</button>
+        <button class="chip" id="btn-view">시점</button>
+        <button class="chip" id="btn-menu">메뉴</button>
+      </div>
+      <div class="guide" id="guide" hidden></div>
+      <div class="lesson" id="lesson" hidden></div>
+      <div class="ctl wheel-ctl" id="wheel-ctl">
+        <div class="wh-rim">
+          <svg viewBox="-50 -50 100 100" aria-hidden="true">
+            <circle class="wh-ring" r="42" />
+            <path class="wh-spoke" d="M-40 6 L-9 4 M40 6 L9 4 M0 12 L0 40" />
+            <circle class="wh-hub" r="11" />
+            <circle class="wh-knob" cx="29.7" cy="-29.7" r="8" />
+          </svg>
+        </div>
+        <span class="wh-end">끝</span>
+      </div>
+      <div class="ctl levers" id="levers">
+        <div class="lever" id="lever-lift"><div class="lv-track"><span class="lv-top"></span><span class="lv-bot"></span><div class="knob"></div></div><span class="lab">리프트</span></div>
+        <div class="lever" id="lever-tilt"><div class="lv-track"><span class="lv-top"></span><span class="lv-bot"></span><div class="knob"></div></div><span class="lab">틸트·기울기</span></div>
+      </div>
+      <div class="ctl pedals" id="pedals">
+        <button class="pedal brake" id="pedal-brake"><i></i><span class="lab">브레이크</span></button>
+        <button class="pedal accel" id="pedal-accel"><i></i><span class="lab">가속</span></button>
+      </div>
+      <div class="toast" id="toast" hidden></div>
+      <div class="debug" id="debug"></div>
+    </div>
+    <div class="ov" id="ov" hidden></div>
+    <div class="sheet" id="sheet" hidden></div>
+    <div class="modal" id="modal" hidden></div>
+  </body>
+</html>
