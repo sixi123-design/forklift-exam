@@ -12,10 +12,10 @@ test('forward follows steer, bounded', () => {
   expect(Math.abs(cabGaze('F', 1.3, 1, false).yaw)).toBeLessThanOrEqual(15 * deg + 1e-9);
   expect(cabGaze('F', 0.5, 1, false).yaw).toBeGreaterThan(0); // 왼쪽으로 꺾으면 왼쪽을 봄
 });
-test('lean tilts the head inside the guard (가드 밖으로 머리 빼기는 정석 아님)', () => {
+test('lean puts the head out to the left of the front post, not the whole body (실기공식: 왼쪽으로 고개를 내밀어)', () => {
   const g = cabGaze('F', 0, 0, true);
-  expect(g.eye.z).toBeLessThan(-0.3);
-  expect(g.eye.z).toBeGreaterThan(-0.5);
+  expect(g.eye.z).toBeLessThan(-0.6);
+  expect(g.eye.z).toBeGreaterThan(-0.85);
   expect(g.pitch).toBeLessThan(-15 * deg);
 });
 test('reverse looks over the shoulder on the side the tail swings to', () => {
@@ -32,7 +32,8 @@ test('lean aims at the fork tip', () => {
   const g = cabGaze('F', 0, 0, true, { eye: { x: -0.85, y: 1.9, z: 0 }, tip: { x: 1.54, y: 0.25, z: -0.33 } });
   const ex = -0.85 + g.eye.x, ey = 1.9 + g.eye.y, ez = g.eye.z;
   const want = Math.atan2(0.25 - ey, Math.hypot(1.54 - ex, -0.33 - ez));
-  expect(g.pitch).toBeCloseTo(want, 5);
+  // 겨냥보다 5° 더 내려다봄 (조작부에 덜 가리게)
+  expect(g.pitch).toBeCloseTo(want - 5 * deg, 5);
   expect(g.yaw).toBeLessThan(0); // 몸이 왼쪽에 있으니 오른쪽(가운데)으로 살짝
 });
 test('neutral at rest looks ahead', () => {
@@ -48,9 +49,8 @@ import { PALLET_DIM } from '../src/sim/load/props';
 
 /** 기본 눈 (차체 좌표, forkliftView eyeLocal = (−eye.back, eye.up, 0)) */
 const E0 = { x: -FORKLIFT.eye.back, y: FORKLIFT.eye.up, z: 0 };
-/** 가리는 것 (forkliftView 치수): 왼쪽 마스트 바깥 레일 바깥면 (x 0.29, z −0.415), 왼쪽 앞기둥 안쪽면 (x ≈ 0.15, z −0.52) */
-const RAIL = { x: 0.29, z: -0.415 };
-const POST = { x: 0.15, z: -0.52 };
+/** 가리는 것 (forkliftView 치수): 왼쪽 앞기둥 (가운데 z −0.555, 폭 0.07 → 바깥면 −0.59, 높이 1.5쯤에서 x 0.1~0.2) */
+const POST = { x0: 0.1, x1: 0.2, zOut: -0.59 };
 const forkOuter = FORKLIFT.forkZ + FORKLIFT.forkW / 2;
 const half = PALLET_DIM.size / 2;
 const tipX = FORKLIFT.a + FORKLIFT.forkLen;
@@ -67,7 +67,8 @@ function view(tipY: number, portrait: boolean) {
     const pitch = Math.atan2(p.y - e.y, Math.hypot(dx, p.z - e.z));
     const inFov = Math.abs(yaw - g.yaw) < fovH / 2 - 2 * deg && Math.abs(pitch - g.pitch) < fovV / 2 - 2 * deg;
     const zAt = (x: number) => e.z + ((x - e.x) / dx) * (p.z - e.z);
-    return { inFov, zRail: zAt(RAIL.x), zPost: zAt(POST.x) };
+    // 기둥 바깥으로 지나감 (기둥 앞뒤 두께 전체에서)
+    return { inFov, clear: Math.max(zAt(POST.x0), zAt((POST.x0 + POST.x1) / 2), zAt(POST.x1)) < POST.zOut };
   };
 }
 
@@ -79,15 +80,17 @@ test.each([
 ])('lean view sees the left fork tip and the pallet left face: %s', (_n, tipY, front) => {
   for (const portrait of [false, true]) {
     const see = view(tipY, portrait);
-    // 왼쪽 포크 바깥 날 끝: 레일 바깥으로 지나감
+    // 왼쪽 포크 바깥 날 끝: 앞기둥 바깥으로 지나감 (마스트 레일·실린더는 기둥보다 안쪽이라 자연히 안 가림)
     const f = see({ x: tipX, y: tipY, z: -forkOuter });
     expect(f.inFov).toBe(true);
-    expect(f.zRail).toBeLessThan(RAIL.z);
-    // 파렛트 왼쪽 면 (앞면에서 뒤쪽 2/3 지점): 앞기둥 안쪽으로 지나감
-    const p = see({ x: front + PALLET_DIM.size * 0.66, y: tipY + 0.09, z: -half });
-    expect(p.inFov).toBe(true);
-    expect(p.zPost).toBeGreaterThan(POST.z);
+    expect(f.clear).toBe(true);
+    // 파렛트 왼쪽 면: 앞 모서리와 뒤쪽 2/3 지점
+    for (const k of [0.05, 0.66]) {
+      const p = see({ x: front + PALLET_DIM.size * k, y: tipY + 0.09, z: -half });
+      expect(p.inFov).toBe(true);
+      expect(p.clear).toBe(true);
+    }
   }
-  // 눈은 가드 안 (기둥 안쪽면보다 안쪽)
-  expect(LEAN_EYE.z).toBeGreaterThan(POST.z);
+  // 몸은 자리에: 눈은 차 옆면에서 고개 하나 (0.25m) 안쪽까지만 내밈 [가정]
+  expect(LEAN_EYE.z).toBeGreaterThan(-FORKLIFT.D / 2 - 0.25);
 });

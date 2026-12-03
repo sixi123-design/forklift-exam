@@ -29,15 +29,18 @@ export interface LeanAim {
 export function leanAim(tip: V3, forkOuter = 0.34, palletHalf = 0.55): V3 {
   return { x: tip.x + 0.2, y: tip.y, z: -(forkOuter + palletHalf) / 2 };
 }
-/** 몸 내밀기 눈 옮김 (m, x 앞 · y 위 · z 오른쪽). 틈 여유가 가장 큰 자리를 계산으로 고름 (tests/cabCamera.test.ts) */
-export const LEAN_EYE = { x: 0.35, y: 0, z: -0.48 } as const;
+/** 몸 내밀기 눈 옮김 (m, x 앞 · y 위 · z 오른쪽): 앞으로 숙이고 고개를 왼쪽 앞기둥(z −0.555) 바깥으로. 기둥에 안 가리는 여유 약 4cm (tests/cabCamera.test.ts) */
+export const LEAN_EYE = { x: 0.45, y: -0.05, z: -0.76 } as const;
+/** 몸 내밀기 때 겨냥보다 조금 더 내려다봄: 포크·파렛트가 화면 아래 조작부에 덜 가리게 [6차 헤드리스 확인] */
+const LEAN_PITCH_BIAS = -5 * deg;
 
 export function cabGaze(gear: Gear, steer: number, _speed: number, lean: boolean, aim?: LeanAim): Gaze {
   // 가드 안에서 고개를 왼쪽으로 기울여 마스트 왼쪽 레일과 앞기둥 사이 틈으로 포크 끝을 봄 (정석).
   // 머리를 가드 밖으로 빼는 건 안전수칙 위반이라 정석 아님 (강사 검토 2026-12-02). 포크 높이가 바뀌면 시선도 따라감
   if (lean) {
-    // 앞으로 숙이며 왼쪽으로: 왼쪽 마스트 레일(바깥면 z −0.415)과 왼쪽 앞기둥(안쪽면 z −0.52) 사이 틈으로
-    // 왼쪽 포크 바깥 날과 파렛트 왼쪽 면이 같이 보이는 자리. 눈은 기둥 안쪽(가드 안) [6차 2026-12-04, 강사 검수 3차 보류 반영]
+    // 왼쪽으로 고개를 내밀어 앞기둥 바깥에서 봄 (실기공식 다수: "왼쪽으로 고개를 내밀어", 2009 "팔레트의 왼쪽 면을 맞추기 위해 고개를 내밀고").
+    // 가드 안(눈 z −0.45~−0.5)에서는 리프트 실린더(z −0.445까지)와 앞기둥(안쪽면 −0.52) 틈이 7cm라 포크 날과 파렛트 왼쪽 면이 같이 안 보임 (계산·헤드리스 확인).
+    // [6차 2026-12-04: 강사 검수 3차 보류 반영, 2차 '가드 안' 판단을 바꿈 → 강사 재확인 대상]
     const eye = LEAN_EYE;
     if (!aim) return { yaw: -7 * deg, pitch: -30 * deg, eye };
     const ex = aim.eye.x + eye.x;
@@ -46,7 +49,7 @@ export function cabGaze(gear: Gear, steer: number, _speed: number, lean: boolean
     const dx = aim.tip.x - ex;
     const dz = aim.tip.z - ez;
     // yaw +는 왼쪽(−z)
-    return { yaw: Math.atan2(-dz, dx), pitch: Math.atan2(aim.tip.y - ey, Math.hypot(dx, dz)), eye };
+    return { yaw: Math.atan2(-dz, dx), pitch: Math.atan2(aim.tip.y - ey, Math.hypot(dx, dz)) + LEAN_PITCH_BIAS, eye };
   }
   // 후진: 몸을 틀어 어깨 너머로 직접 봄 (정석). 기본은 오른쪽, 꼬리가 왼쪽으로 돌 때(steer +)는 왼쪽 어깨.
   // 뒷기둥이 화면 가운데를 막지 않게 (강사 검토 2026-12-02)
