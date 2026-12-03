@@ -78,7 +78,8 @@ function loop(now: number) {
     if (lv !== null) renderer.setPixelRatio(Math.min(devicePixelRatio, Q[lv].dprCap));
   }
   app.frame(dt);
-  screen.frame(dt, innerWidth / Math.max(1, innerHeight));
+  // 멈춘 화면(홈·목록·결과)에서 그리지 않는 프레임은 운전 화면 갱신(입력·보간·카메라)도 건너뜀 [검토 M6]
+  if (draw || !app.still) screen.frame(dt, innerWidth / Math.max(1, innerHeight));
   if (draw) renderer.render(scene, screen.camera);
   requestAnimationFrame(loop);
 }

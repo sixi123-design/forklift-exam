@@ -5,7 +5,10 @@
  * 하루 무료판 [판단 2026-12-04, 7차 설계]:
  *  - 결제 창에서 '오늘 무료 1판 하기'를 눌러야 표를 받는다 (카드만 눌러선 안 씀, 굴착앱과 같음).
  *  - 표는 PassRun: 출발 신호 뒤 운전 10초를 넘기거나 결과가 나오면 그날 1판을 쓴다 (바로 나가면 안 셈).
- *  - 다시 하기: 아직 안 썼으면 같은 표로 열리고, 썼으면 passLeft가 거짓이라 문이 잠김 → 하루 한 판을 넘지 않음.
+ *  - 다시 하기: 아직 안 썼으면 같은 표로 열리고(운전 시간은 다시 하기를 넘어 이어서 셈), 썼으면 passLeft가 거짓이라 문이 잠김.
+ *    새로 고침하면 표가 새로 생겨 시간이 0부터 — 손해는 무료 판 앞 10초뿐이라 둠 [검토 M4].
+ *  - 표는 받은 날의 1판: 자정을 넘겨 끝나도 받은 날로 적음 [검토 M1].
+ *  - 테스트 결제 1판은 그 모드 판의 결과가 나오면 끝 [검토 I1].
  */
 import { hasPro } from '../core/entitlement';
 import { passLeft, PassRun } from '../core/dailyPass';
@@ -18,6 +21,8 @@ export class Shop {
   private test: ModeKey | null = null;
   /** 지금 판이 무료 표로 연 판인가 (begin이 정함) */
   private freeNow = false;
+  /** 지금 판의 모드 (opened) */
+  private cur: ModeKey | null = null;
 
   constructor(private now: () => Date = () => new Date()) {}
 
@@ -33,7 +38,11 @@ export class Shop {
   /** '오늘 무료 1판 하기': 남았을 때만 표를 줌 (이미 받은 안 쓴 표가 있으면 그대로) */
   takeFree(): boolean {
     if (!passLeft('course', this.now())) return false;
-    if (!this.ticketOk()) this.ticket = { day: todayKey(this.now()), run: new PassRun('course', this.now) };
+    if (!this.ticketOk()) {
+      // 받은 날의 1판으로 적음 (자정을 넘겨 끝나도) [검토 M1]
+      const at = this.now();
+      this.ticket = { day: todayKey(at), run: new PassRun('course', () => at) };
+    }
     this.freeNow = true;
     return true;
   }
@@ -46,11 +55,13 @@ export class Shop {
   /** 새 판을 열 때 (ModeApp.begin): 무료 표로 연 판인지 적어 둠 */
   opened(mode: ModeKey): void {
     const a = this.access();
+    this.cur = mode;
     this.freeNow = mode === 'practice' && !a.pro && a.test !== mode && a.ticket;
   }
 
+  /** 날짜는 안 봄: 판을 연 뒤 자정을 넘겨도 그 판은 무료 판 [검토 M1] */
   get freeRun(): boolean {
-    return this.freeNow && this.ticketOk();
+    return this.freeNow && !!this.ticket && !this.ticket.run.used;
   }
 
   /** 출발 신호 뒤 운전 중 (무료 표로 연 판만 셈) */
@@ -62,5 +73,7 @@ export class Shop {
   end(): void {
     if (this.freeRun) this.ticket!.run.end();
     this.freeNow = false;
+    // 테스트 결제는 '이번 한 판' [검토 I1]
+    if (this.test && this.test === this.cur) this.test = null;
   }
 }

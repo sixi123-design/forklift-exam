@@ -148,7 +148,10 @@ export async function redeem(raw: string, f?: Fetch): Promise<Verify> {
 /** 앱을 열 때 한 번: 저장된 코드가 환불됐는지 다시 확인 (오프라인·서버 오류면 그대로 둠) */
 export async function recheck(f?: Fetch): Promise<void> {
   if (!mem || !LIVE) return;
-  const v = await verifyKey(mem.key, f);
+  const key = mem.key;
+  const v = await verifyKey(key, f);
+  // 확인하는 동안 새 코드를 넣었으면 그 코드는 건드리지 않음 [7차 검토 M3]
+  if (mem?.key !== key) return;
   if (!v.ok && (v.why === 'invalid' || v.why === 'refunded')) store(null);
   else if (v.ok && v.email && mem && v.email !== mem.email) store({ ...mem, email: v.email });
 }

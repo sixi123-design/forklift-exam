@@ -99,9 +99,31 @@ describe('Shop: 하루 무료 연습 시험 표', () => {
     expect(s.access().ticket).toBe(false);
   });
 
-  it('테스트 결제 1판', () => {
+  it('테스트 결제 1판: 그 판의 결과가 나오면 끝 (다시 하기는 잠김) [검토 I1]', () => {
     const s = new Shop(() => day1);
     s.grantTest('exam');
     expect(gate('exam', s.access())).toBe('open');
+    s.opened('exam');
+    s.end();
+    expect(gate('exam', s.access())).toBe('locked');
+  });
+
+  it('테스트 결제는 다른 모드 판의 결과로는 안 없어짐', () => {
+    const s = new Shop(() => day1);
+    s.grantTest('exam');
+    s.opened('free');
+    s.end();
+    expect(gate('exam', s.access())).toBe('open');
+  });
+
+  it('자정을 넘긴 무료 판도 받은 날의 1판으로 셈 [검토 M1]', () => {
+    let now = new Date(2026, 11, 4, 23, 59, 50);
+    const s = new Shop(() => now);
+    s.takeFree();
+    s.opened('practice');
+    now = new Date(2026, 11, 5, 0, 0, 30);
+    expect(s.freeRun).toBe(true);
+    s.end();
+    expect(passLeft('course', new Date(2026, 11, 4, 23, 59, 59))).toBe(false);
   });
 });

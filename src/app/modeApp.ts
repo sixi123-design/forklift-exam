@@ -123,6 +123,10 @@ export class ModeApp {
     if (p === 'drive' || p === 'demo' || p === 'check') return true;
     return this.drawLeft-- > 0;
   }
+  /** 멈춘 화면(홈·레슨 목록·결과): 그리지 않는 프레임엔 운전 화면 갱신도 건너뜀 [검토 M6] */
+  get still(): boolean {
+    return this.phase === 'pick' || this.phase === 'lessons' || this.phase === 'result';
+  }
   /** 화면 크기·화질이 바뀜: 멈춘 장면도 다시 그림 */
   redraw() {
     this.drawLeft = 2;

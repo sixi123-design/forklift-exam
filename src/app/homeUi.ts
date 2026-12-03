@@ -34,6 +34,8 @@ export const REDEEM_MSG: Record<Exclude<Verify, { ok: true }>['why'], string> = 
 };
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
+/** 검로드 확인 중 (창을 닫고 다시 열어도 두 번 보내지 않음: 보낼 때마다 검로드 사용 횟수가 오름) [검토 M2] */
+let inflight = false;
 
 export class HomeUi {
   /** 열린 결제 창 (want: 결제가 끝나면 열 모드, 홈의 '구매 코드가 있어요'면 null) */
@@ -118,12 +120,21 @@ export class HomeUi {
   private async activate(raw = this.input()) {
     const p = this.pay;
     if (!p || p.busy) return;
+    if (inflight) {
+      p.msg = '확인 중이에요 · 잠시 뒤에 다시 눌러 주세요';
+      return this.renderPay();
+    }
     p.key = raw;
     p.busy = true;
     p.msg = null;
     this.renderPay();
-    const v = await redeem(raw);
-    if (this.pay !== p) return;
+    inflight = true;
+    const v = await redeem(raw).finally(() => (inflight = false));
+    // 확인 중에 창을 닫았어도 열렸으면 홈 글자를 바로 맞춤 [검토 M2]
+    if (this.pay !== p) {
+      if (v.ok) this.app.refreshHome();
+      return;
+    }
     p.busy = false;
     if (!v.ok) {
       stat('redeem-fail', { why: v.why });
@@ -217,7 +228,11 @@ export class HomeUi {
         this.close();
         return true;
       case 'payFree': {
-        if (!this.app.shop.takeFree()) return true;
+        // 다른 탭에서 이미 썼으면: 창을 새로 그려 '오늘 무료 1판을 썼어요'를 보임 [검토 M5]
+        if (!this.app.shop.takeFree()) {
+          this.openPay(this.pay?.want ?? 'practice');
+          return true;
+        }
         stat('free-run');
         this.close();
         this.app.begin('practice');
