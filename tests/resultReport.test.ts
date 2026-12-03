@@ -116,3 +116,11 @@ test('records: runs always, recent only for exam modes', async () => {
   expect(loadRuns(todayKey()).total).toBe(2);
   expect(recentLine('course')!.text).toBe('지난 판 합격');
 });
+
+test('고칠 것이 없으면 입력칸 같은 상자 대신 표 [초심자 최종 2026-12-04]', async () => {
+  const { resultHtml } = await import('../src/ui/resultView');
+  const rep = { graded: true, stamp: '합격', dqLine: null, head: '과제를 끝냈어요', time: '시간 안', parts: { load: '깔끔', unload: '깔끔' }, main: null, others: [], empty: '실격 없음 · 고칠 점 없음', guide: '배점: 상차 45 · 하차 55', note: '고칠 점은 앱 기준이에요. 공단 감점표는 비공개', abandoned: false } as const;
+  const h = resultHtml(rep as never);
+  expect(h).toContain('<p class="rr-clean">실격 없음 · 고칠 점 없음</p>');
+  expect(h).not.toContain('rr-main');
+});

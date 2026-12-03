@@ -183,6 +183,9 @@ export class HomeUi {
   }
   private renderSettings() {
     const c = current();
+    // 다시 그려도 스크롤 자리를 지킴: 가로 낮은 화면에서 아래 '배운 기록 지우기'를 누르면 확인 줄이 위로 사라졌다 [초심자 최종 2026-12-04]
+    const m = $('modal');
+    const top = m.querySelector<HTMLElement>('.card')?.scrollTop ?? 0;
     this.modal(
       settingsHtml({
         q: c.pref,
@@ -197,6 +200,9 @@ export class HomeUi {
         resetDone: this.resetDone,
       }),
     );
+    const card = m.querySelector<HTMLElement>('.card');
+    if (card) card.scrollTop = top;
+    if (this.resetArmed) m.querySelector<HTMLElement>('.set-confirm')?.scrollIntoView?.({ block: 'nearest' });
   }
 
   /** data-act 누름. 내 것이면 true */
@@ -205,6 +211,10 @@ export class HomeUi {
     switch (a) {
       case 'settings':
         this.openSettings();
+        return true;
+      case 'payOffer':
+        // 설정의 '사기' [초심자 최종 2026-12-04]: 결제 창 (가격은 결제 버튼에)
+        this.openPay(null, 'offer');
         return true;
       case 'payCode':
         if (this.pay) {

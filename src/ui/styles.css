@@ -19,6 +19,9 @@ body {
   color: var(--ink);
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
+  /* 한국어 줄바꿈은 낱말 단위 (글자 하나만 아랫줄로 떨어지지 않게) [초심자 최종 2026-12-04] */
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 #app canvas {
   display: block;
@@ -283,7 +286,8 @@ button {
   --lv-h: min(40vw, 170px);
   right: calc(max(var(--edge), env(safe-area-inset-right)) + 190px);
   display: flex;
-  gap: 10px;
+  /* 라벨을 키워도 둘 사이 12px 넘게 (layout-lint) */
+  gap: 16px;
   align-items: flex-end;
 }
 .lever {
@@ -347,10 +351,11 @@ button {
   bottom: 5px;
 }
 .lever .lab {
-  padding: 1px 5px;
+  padding: 2px 5px;
   border-radius: 8px;
-  background: rgba(247, 245, 239, 0.9);
-  font: 800 14px var(--font);
+  background: rgba(247, 245, 239, 0.95);
+  /* 14 → 16px [초심자 최종 2026-12-04: 겨우 읽힘] */
+  font: 800 16px var(--font);
 }
 @media (max-height: 460px) {
   .levers {
@@ -795,9 +800,22 @@ body[data-phase='drive'] .lesson:not([hidden]) ~ .toast {
   padding-left: 18px;
 }
 .rr-note {
-  margin: 8px 0 0;
-  color: var(--dim);
-  font: 600 11px var(--font);
+  margin: 10px 0 0;
+  color: #4d4a44;
+  font: 600 13px/1.4 var(--font);
+}
+.rr-guide {
+  font-size: 14px;
+}
+/* 실격 없음·고칠 점 없음: 상자가 아니라 표 [초심자 최종 2026-12-04] */
+.rr-clean {
+  display: inline-block;
+  margin: 0;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(47, 107, 58, 0.12);
+  color: #2f6b3a;
+  font: 800 14px var(--font);
 }
 /* 가로: 결과를 두 칸으로 (왼쪽 도장·점수표, 오른쪽 고칠 것·버튼) — 낮은 화면에서 스크롤 없이 */
 @media (orientation: landscape) {
@@ -1124,5 +1142,78 @@ body[data-phase='drive'] .lesson:not([hidden]) ~ .toast {
   gap: 12px;
 }
 .set-confirm-btns .btn {
+  flex: 1 1 0;
+}
+
+/* 최종 고치기 (초심자 최종 2026-12-04) */
+/* 결제·설정 창 닫기: 회색 글자만이면 버튼으로 안 보임 */
+.btn.ghost.pw-x {
+  background: #fff;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1.5px rgba(29, 29, 34, 0.35);
+}
+/* 배우기 진행: 레슨 이름 칸 (끝낸 것은 채움) */
+.mc-prog .dots {
+  flex-wrap: wrap;
+}
+.mc-prog .dot {
+  width: auto;
+  height: auto;
+  padding: 1px 6px;
+  border-radius: 6px;
+  color: var(--dim);
+  font: normal 600 11px var(--font);
+}
+.mc-prog .dot.on {
+  color: #fff;
+}
+/* 코스·레슨 진행 띠: 지금 것만 굵게 */
+.strip {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 5px;
+}
+.strip i {
+  font-style: normal;
+  color: var(--dim);
+  font-weight: 600;
+}
+.strip b {
+  padding: 0 5px;
+  border-radius: 5px;
+  background: var(--ink);
+  color: #fff;
+}
+.strip .sep {
+  color: #b0ada5;
+}
+.guide.has-strip {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  font: 700 12px var(--font);
+  white-space: normal;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+}
+.guide.has-strip[hidden] {
+  display: none;
+}
+.guide .g-line {
+  font: 700 15px var(--font);
+}
+.guide.bad .g-line {
+  color: #a23a2f;
+}
+.guide.bad .strip {
+  color: var(--ink);
+}
+/* 설정 구매 칸: 사기(진하게) · 구매 코드 넣기 */
+.set-buy {
+  display: flex;
+  gap: 12px;
+}
+.set-buy .btn {
   flex: 1 1 0;
 }

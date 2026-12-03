@@ -180,7 +180,8 @@ export class DriveScreen {
     const ex = new ExaminerView([
       [this.c.drum.c.x + 1.2, zOut],
       [std.x + 2.4, std.z],
-      [COURSE_D.X_START * D, zOut], // 시간 재는 감독관: 출발선 옆
+      // 시간 재는 감독관: 출발선 옆. 가로 화면에서 레버 그림 뒤에 서지 않게 1.4m 더 밖 [초심자 최종 2026-12-04]
+      [COURSE_D.X_START * D, zOut + 1.4],
     ]);
     this.scene.add(ex.group);
     this.examiner = ex;

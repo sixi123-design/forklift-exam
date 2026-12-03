@@ -104,7 +104,7 @@ try {
     check((await toast()) === '', 'lean: second time no line');
     await press('#btn-lean');
     await press('#btn-view');
-    check(/밖에서 보기는 연습용/.test(await toast()), 'view: first press says what it does');
+    check(/연습용 화면 · 시험엔 없어요/.test(await toast()), 'view: first press says what it does');
     await shot(`${tag}-05-chase-first`);
     await press('#btn-view');
     await b.sleep(2800);

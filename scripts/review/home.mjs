@@ -104,6 +104,19 @@ try {
     await shot(`${tag}-01-home`);
     await lint('home');
     await digits('home');
+    // 잠긴 카드: 누르면 사기·구매 코드 넣기 [초심자 최종 2026-12-04]
+    check(/사기 · 구매 코드 넣기/.test(await card('exam')), 'locked exam card: buy / code path in words');
+    // 잠긴 채 설정: 구매 칸에 사기·코드 넣기·복원 안내, 가격 없음
+    await b.tap('#ov [data-act="settings"]');
+    const ls = await modal();
+    check(/사기/.test(ls) && /구매 코드 넣기/.test(ls) && /구매 복원/.test(ls) && !/원/.test(ls.replace(/[가-힣]원/g, '')), 'locked settings: buy, code, restore hint, no price');
+    await shot(`${tag}-01b-settings-locked`);
+    await lint('settings locked');
+    await b.tap('#modal [data-act="payOffer"]');
+    check(/유료 모드 열기/.test(await modal()) && /9,900원 결제하기/.test(await modal()), 'settings 사기 → pay sheet with the price on the button');
+    await shot(`${tag}-01c-pay-from-settings`);
+    await b.tap('#modal [data-act="payClose"]');
+    check((await modal()) === '' && (await phase()) === 'pick', 'pay from settings closes to the home');
 
     // ---- 무료: 배우기 · 자유 연습
     await b.tap('[data-act="mode"][data-mode="tutorial"]');
@@ -209,7 +222,7 @@ try {
     await toHome();
     // 이용권: 잠김 표시 없음, 연습 시험도 바로
     check(!/유료|오늘 무료/.test(await card('practice')) && !/유료/.test(await card('exam')), 'home with a pass: no lock tags');
-    check(/유료 모드 열림/.test(await b.js(`document.querySelector('#ov').innerText`)), 'home says the pass is open');
+    check(/구매함 · 모든 모드 열림/.test(await b.js(`document.querySelector('#ov').innerText`)), 'home says the pass is open');
     await b.js(`localStorage.setItem('fk-lessons', '["levers","straight"]'); __app.refreshHome()`);
     check(/이어서: 상차/.test(await card('tutorial')), 'lesson progress: next lesson by name');
     await b.js(`localStorage.setItem('fk-recent', JSON.stringify({course:[{pass:false,issue:'라인 터치',lesson:'fwd'},{pass:false,issue:'라인 터치',lesson:'fwd'}]})); __app.refreshHome()`);
@@ -241,6 +254,7 @@ try {
     check((await b.js(`localStorage.getItem('fk-q')`)) === '0', 'quality: smooth saved');
     await b.tap('#modal [data-act="reset"]');
     check(/지울까요/.test(await modal()) && !!(await b.js(`localStorage.getItem('fk-lessons')`)), 'reset asks in the sheet first');
+    check(await b.js(`(()=>{ const r = document.querySelector('.set-confirm').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight + 1 })()`), 'reset confirm is on screen');
     await shot(`${tag}-10b-settings-confirm`);
     await lint('settings confirm');
     await b.tap('#modal [data-act="resetNo"]');

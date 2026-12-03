@@ -19,7 +19,8 @@ export function resultHtml(rep: ResultReport, actions = ''): string {
   const m = rep.main;
   const main = m
     ? `<section class="rr-main"><p class="rr-label">제일 고칠 것 · ${esc(m.name)}</p><p class="rr-what">${esc(m.what)}</p>${m.tip ? `<p class="rr-how">${esc(m.tip)}</p>` : ''}${m.lesson ? `<button class="btn rr-go" data-act="lesson" data-id="${esc(m.lesson)}">이 부분 배우기</button>` : ''}</section>`
-    : `<section class="rr-main"><p class="rr-what">${esc(rep.empty)}</p></section>`;
+    : // 고칠 것이 없으면 상자 대신 표 (입력칸처럼 안 보이게) [초심자 최종 2026-12-04]
+      `<p class="rr-clean">${esc(rep.empty)}</p>`;
   const others = rep.others.length ? `<details class="rr-others"><summary>그 밖에 고칠 것</summary><ul>${rep.others.map((o) => `<li><b>${esc(o.name)}</b> ${esc(o.what)}</li>`).join('')}</ul></details>` : '';
   return `<div class="rr-l">${stamp}${dq}${head}${sheet}${rep.guide ? `<p class="rr-note rr-guide">${esc(rep.guide)}</p>` : ''}<p class="rr-note">${esc(rep.note)}</p></div><div class="rr-r">${main}${others}${actions}</div>`;
 }

@@ -34,14 +34,17 @@ function tags(k: ModeKey, s: HomeState): [string, string][] {
   return t;
 }
 
-/** 배우기 진행: 점(끝낸 레슨만큼 채움) + 다음 레슨 이름. 숫자 없이 */
+/** 진행 칸의 짧은 레슨 이름 (레슨 제목의 앞말) [초심자 최종 2026-12-04: 점 6개가 무엇인지 모름] */
+export const LESSON_SHORT: Record<string, string> = { levers: '레버', straight: '직진·후진', load: '상차', unload: '하차', fwd: '전진 코스', rev: '후진 코스' };
+
+/** 배우기 진행: 레슨 이름 칸(끝낸 레슨은 채움) + 다음 레슨 이름. 숫자 없이 */
 function lessonLine(s: HomeState): string {
   const ls = s.lessons;
-  const dots = ls.map((l) => `<i class="dot${l.done ? ' on' : ''}"></i>`).join('');
+  const dots = ls.map((l) => `<i class="dot${l.done ? ' on' : ''}">${esc(LESSON_SHORT[l.id] ?? l.title)}</i>`).join('');
   const next = ls.find((l) => !l.done);
   const any = ls.some((l) => l.done);
   const say = !any ? '' : next ? `이어서: ${next.title}` : '다 끝냄 · 복습하기';
-  return `<span class="mc-prog"><span class="mc-k">진행</span><span class="dots" aria-hidden="true">${dots}</span>${say ? `<em>${esc(say)}</em>` : ''}</span>`;
+  return `<span class="mc-prog"><span class="mc-k">진행</span><span class="dots">${dots}</span>${say ? `<em>${esc(say)}</em>` : ''}</span>`;
 }
 
 export function homeHtml(s: HomeState): string {
@@ -52,14 +55,16 @@ export function homeHtml(s: HomeState): string {
       .join('');
     let extra = '';
     if (k === 'tutorial') extra = lessonLine(s);
-    if (k === 'practice' && !s.pro && !s.passLeft) extra = '<span class="mc-note">오늘 무료판은 썼어요 · 내일 다시 열려요</span>';
+    if (k === 'practice' && !s.pro && !s.passLeft) extra = '<span class="mc-note">오늘 무료판은 썼어요 · 내일 다시 열려요 · 눌러서 사기·구매 코드 넣기</span>';
+    // [초심자 최종 2026-12-04] 잠긴 유료 카드: 누르면 무엇이 나오는지 (가격은 결제 버튼에만)
+    else if (k === 'exam' && !s.pro) extra = '<span class="mc-note">눌러서 사기 · 구매 코드 넣기</span>';
     return `<button class="pick-row mode-card" data-act="mode" data-mode="${k}"><b>${esc(m.title)}${tg}</b><span>${esc(m.sub)}</span>${extra}</button>`;
   }).join('');
   const recent = s.recent
     ? `<div class="home-recent"><p>${esc(s.recent.text)}</p>${s.recent.lesson ? `<button class="btn" data-act="lesson" data-id="${esc(s.recent.lesson)}">이 부분 연습</button>` : ''}</div>`
     : '';
   const buy = s.pro
-    ? `<p class="home-buyer"><span class="status">유료 모드 열림</span>${s.buyer ? ` 구매자 ${esc(s.buyer)}` : ''}</p>`
+    ? `<p class="home-buyer"><span class="status">구매함 · 모든 모드 열림</span>${s.buyer ? ` 구매자 ${esc(s.buyer)}` : ''}</p>`
     : '<button class="btn line" data-act="payCode">구매 코드가 있어요</button>';
   return (
     `<div class="card home">` +
@@ -155,16 +160,17 @@ function group(head: string, body: string, note = ''): string {
 
 export function settingsHtml(s: SettingsState): string {
   const qi = s.q === 'auto' ? 0 : s.q + 1;
+  // [초심자 최종 2026-12-04] 구매 상태·사기·복원 길을 한 칸에. 가격은 결제 버튼에만 (§9)
   const buy = s.pro
-    ? `<p class="set-v"><span class="status">유료 모드 열림</span>${s.buyer ? ` 구매자 ${esc(s.buyer)}` : ''}</p>`
-    : '<button class="btn" data-act="payCode">구매 코드 넣기</button>';
+    ? `<p class="set-v"><span class="status">구매함 · 모든 모드 열림</span>${s.buyer ? ` 구매자 ${esc(s.buyer)}` : ''}</p>`
+    : '<p class="set-v">지금은 무료 모드만 (배우기·자유 연습·연습 시험 하루 한 판)</p><div class="set-buy"><button class="btn go" data-act="payOffer">사기</button><button class="btn" data-act="payCode">구매 코드 넣기</button></div>';
   return (
     `<div class="card settings"><button class="btn ghost pw-x" data-act="setClose">닫기</button><p class="card-title">설정</p><div class="set-grid">` +
     group('화질', seg('setQ', ['자동', '부드럽게', '보통', '선명하게'], qi), s.aaLater ? '일부는 앱을 다시 켜면 바뀌어요' : '느리면 부드럽게') +
     group('레버 방향', seg('setFlip', ['당기면 올림', '밀면 올림'], s.flip ? 1 : 0), '리프트는 올림, 틸트는 뒤로 기울기') +
     group('소리', seg('setSound', ['켬', '끔'], s.sound ? 0 : 1), '엔진·유압·출발 호각') +
     group('진동', seg('setBuzz', ['켬', '끔'], s.buzz ? 0 : 1), s.canBuzz ? '' : '이 기기는 진동을 못 써요') +
-    group('구매', buy) +
+    group('구매', buy, '구매 복원: 산 구매 코드를 다시 넣으면 열려요 (다른 기기도)') +
     group(
       '배운 기록',
       s.resetArmed

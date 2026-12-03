@@ -196,3 +196,31 @@ describe('기록 지우기 · 소리 · 레버 방향', () => {
     expect(leverFlip()).toBe(false);
   });
 });
+
+describe('초심자 최종 2026-12-04: 잠김·구매·복원·진행 이름', () => {
+  it('잠긴 유료 카드는 유료라고, 누르면 사기·구매 코드 넣기라고 씀 (가격 없음)', () => {
+    const h = homeHtml(H({ passLeft: false }));
+    for (const m of ['practice', 'exam']) {
+      const c = text(h.split(`data-mode="${m}"`)[1].split('</button>')[0]);
+      expect(c).toContain('유료');
+      expect(c).toContain('사기');
+      expect(c).toContain('구매 코드 넣기');
+      expect(c).not.toContain(PRICE.toLocaleString('ko-KR'));
+    }
+  });
+  it('산 뒤엔 무엇이 열렸는지 말로', () => {
+    expect(text(homeHtml(H({ pro: true })))).toContain('구매함 · 모든 모드 열림');
+  });
+  it('설정 구매 칸: 사기·구매 코드 넣기·복원 안내, 가격 없음', () => {
+    const h = settingsHtml(S());
+    expect(h).toContain('data-act="payOffer"');
+    expect(h).toContain('data-act="payCode"');
+    expect(text(h)).toContain('구매 복원');
+    expect(text(h)).not.toContain(PRICE.toLocaleString('ko-KR'));
+    expect(text(settingsHtml(S({ pro: true })))).toContain('구매함');
+  });
+  it('배우기 진행 점에 레슨 이름', () => {
+    const t = text(homeHtml(H({ lessons: lessons(1) })));
+    for (const w of ['레버', '직진·후진', '상차', '하차', '전진 코스', '후진 코스']) expect(t).toContain(w);
+  });
+});

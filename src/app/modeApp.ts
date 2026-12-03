@@ -15,7 +15,7 @@ import { StartCheck, type CheckItem } from '../sim/startCheck';
 import { Tutor, type Lesson } from '../sim/tutorial';
 import { firstHint } from '../ui/firstHint';
 import { leverFlip } from '../ui/prefs';
-import { checkHtml, lessonPanelHtml, lessonsHtml, prepHtml, sectionsHtml, sheetHtml, STAGE_GUIDE } from '../ui/modeViews';
+import { checkHtml, courseGuideHtml, courseStep, lessonPanelHtml, lessonsHtml, prepHtml, sectionsHtml, sheetHtml, STAGE_GUIDE } from '../ui/modeViews';
 import { resultHtml } from '../ui/resultView';
 import { primeAudio, wantAudio, whistle } from '../ui/signal';
 import type { DriveScreen } from './driveScreen';
@@ -25,6 +25,8 @@ import { HomeUi } from './homeUi';
 import { gate, MODE_SPECS, SECTIONS, type ModeSpec } from './modes';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
+/** 레슨 띠 (차례대로) */
+const LESSON_IDS: readonly string[] = LESSONS.map((l) => l.id);
 /** 빨리 감기 한 프레임 예산 (ms). 준비 중엔 3D를 안 그려서(busy) 프레임 대부분을 빨리 감기에 씀 [가정: 카드가 멈춘 것처럼 보이지 않게] */
 const PREP_BUDGET = 40;
 /** 실격·끝 뒤 결과까지 (s): 무슨 일이 났는지 화면에서 먼저 보게 [가정] */
@@ -73,6 +75,7 @@ export class ModeApp {
   private hintRef: readonly string[] | null = null;
   private hintKey = '';
   private guideKey = '';
+  private guideStep = -2;
   private ctx: LessonCtx;
   /** 이번 판에 실격이 났나 (연습 시험 길잡이: 매 프레임 실격 목록을 거르지 않게) */
   private failedRun = false;
@@ -172,6 +175,7 @@ export class ModeApp {
     if (!driving) this.hints(NO_HINTS);
     $('lesson').hidden = !(driving && this.mode === 'tutorial');
     this.guideKey = '';
+    this.guideStep = -2;
     $('guide').hidden = true;
     this.panelKey = '';
   }
@@ -492,6 +496,8 @@ export class ModeApp {
     if (this.mode === 'tutorial' && tu && this.lesson) {
       const i = LESSONS.indexOf(this.lesson);
       const p = {
+        ids: LESSON_IDS,
+        at: i,
         title: this.lesson.title,
         text: tu.text(),
         note: tu.coach ?? tu.notice,
@@ -513,17 +519,26 @@ export class ModeApp {
     }
     // 길잡이 한 줄: 연습 시험은 단계마다, 자유 연습은 출발 전 첫 행동만 [초심자 검수 7차].
     // 알림(출발 신호·실격)이 떠 있는 동안은 숨겨 한 번에 한 줄만 [초심자 검수 7차]
-    if (this.mode === 'practice' || this.mode === 'free') {
+    // 시험 모드(연습·실제)는 코스 진행 말 띠를 늘 (실제 시험은 띠만, 할 일 줄 없음) [초심자 최종 2026-12-04]
+    const exam = this.mode === 'practice' || this.mode === 'exam';
+    if (exam || this.mode === 'free') {
       const failed = this.mode === 'practice' && this.failedRun;
       const stage = this.screen.judge.stage;
-      const g = failed ? '실격이 났어요. 계속 가거나 메뉴에서 다시 하기' : this.mode === 'free' ? (stage === 'toStart' ? (STAGE_GUIDE.toStart ?? '') : '') : (STAGE_GUIDE[stage] ?? '');
-      const show = g && $('toast').hidden ? g : '';
-      if (show !== this.guideKey) {
-        this.guideKey = show;
+      const g = failed ? '실격이 났어요. 계속 가거나 메뉴에서 다시 하기' : this.mode === 'free' ? (stage === 'toStart' ? (STAGE_GUIDE.toStart ?? '') : '') : this.mode === 'practice' ? (STAGE_GUIDE[stage] ?? '') : '';
+      const quiet = !$('toast').hidden;
+      const line = g && !quiet ? g : '';
+      // 알림이 떠 있으면 띠도 숨김 (한 번에 한 줄) · 띠 칸 번호에 숨김을 접어 넣어 비교 하나로
+      const step = exam ? (quiet ? -1 : courseStep(stage)) : -1;
+      // 칸 비교만 (매 프레임 문자열 안 만듦)
+      if (line !== this.guideKey || step !== this.guideStep) {
+        this.guideKey = line;
+        this.guideStep = step;
         const el = $('guide');
-        if (show) el.textContent = show;
-        el.hidden = !show;
+        if (exam && step >= 0) el.innerHTML = courseGuideHtml(step, line);
+        else if (line) el.textContent = line;
+        el.hidden = exam ? step < 0 : !line;
         el.classList.toggle('bad', failed);
+        el.classList.toggle('has-strip', exam);
       }
     }
   }
