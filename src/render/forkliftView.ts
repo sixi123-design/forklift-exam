@@ -577,6 +577,10 @@ export class ForkliftView {
   get eyeBase(): THREE.Vector3 {
     return this.eyeLocal.clone();
   }
+  /** 기본 눈 위치를 out에 (새 벡터 없이) */
+  eyeBaseTo(out: THREE.Vector3): THREE.Vector3 {
+    return out.copy(this.eyeLocal);
+  }
   /** 운전석 시점: 머리 근처에 걸리는 것 숨김 */
   setCabView(on: boolean) {
     for (const o of this.cabHide) o.visible = !on;

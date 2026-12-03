@@ -62,3 +62,10 @@ export function cabGaze(gear: Gear, steer: number, _speed: number, lean: boolean
   const yaw = Math.max(-15 * deg, Math.min(15 * deg, steer * 0.25));
   return { yaw, pitch: -9 * deg, eye: { x: 0, y: 0, z: 0 } };
 }
+
+/** 몸 내밀기를 저절로 푸는 속도 (m/s) [가정: 꽂을 때 크리프(약 0.35m/s)의 두 배쯤] [강사 검토 2026-12-04: 달릴 때는 고개를 안으로] */
+export const LEAN_MAX_SPEED = 0.8;
+/** 몸 내밀기를 계속 둘 수 있나: 서 있거나 천천히(앞뒤 모두 LEAN_MAX_SPEED까지) 갈 때만 */
+export function leanHolds(speed: number): boolean {
+  return Math.abs(speed) <= LEAN_MAX_SPEED;
+}

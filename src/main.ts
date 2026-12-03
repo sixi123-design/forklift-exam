@@ -45,6 +45,8 @@ app.home.onQuality = (lv) => {
 void recheck().then(() => app.refreshHome());
 if (dev) {
   (window as unknown as { __THREE: typeof THREE }).__THREE = THREE;
+  // 그리기 수·삼각형 (검수: perf.mjs)
+  (window as unknown as { __gl: THREE.WebGLRenderer }).__gl = renderer;
   // 자동 운전: 지금 판 출발 자리에서 __auto({...틀린 판})
   void import('./dev/autopilot').then(({ Autopilot }) => {
     (window as unknown as { __auto: (plan?: object) => void }).__auto = (plan = {}) => {

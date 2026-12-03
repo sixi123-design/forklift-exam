@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { FORKLIFT } from '../config/forklift';
 import { CourseView } from '../render/courseView';
-import { ForkliftView } from '../render/forkliftView';
+import { ForkliftView, type ForkliftPose } from '../render/forkliftView';
 import { ExaminerView } from '../render/examinerView';
 import { COURSE_D, type Course } from '../sim/course/courseGeo';
 import { FREE } from '../core/ruleEngine';
@@ -26,14 +26,19 @@ import { Keys } from '../ui/joystick';
 import { Lever, pickAxis } from '../ui/lever';
 import { leverFlip } from '../ui/prefs';
 import type { QLevel } from '../ui/quality';
-import { cabGaze, leanAim } from './cabCamera';
+import { cabGaze, leanAim, leanHolds, LEAN_MAX_SPEED } from './cabCamera';
 import { fixedSteps, SIM_DT } from './loop';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 /** 시선 바뀔 때 따라가는 시간 상수 (s) */
 const GAZE_T = 0.3;
-/** 몸 내밀기를 저절로 푸는 속도 (m/s) [가정: 꽂을 때 크리프(약 0.35m/s)의 두 배쯤] [강사 검토 2026-12-04: 달릴 때는 고개를 안으로] */
-export const LEAN_MAX_SPEED = 0.8;
+/** 몸 내밀기를 저절로 푸는 속도 (cabCamera.ts, 순수 함수 leanHolds로 테스트) */
+export { LEAN_MAX_SPEED };
+/** 카메라 계산 임시 벡터 (매 프레임 새로 만들지 않음) [8단계 성능] */
+const _tip = new THREE.Vector3();
+const _eye = new THREE.Vector3();
+const _dir = new THREE.Vector3();
+const _at = new THREE.Vector3();
 
 export class DriveScreen {
   /** 이번 판: 코스·차·마스트(출발 원위치에선 포크를 땅에)·짐·판정 */
@@ -105,6 +110,14 @@ export class DriveScreen {
   /** 레버 끝 글자를 마지막으로 쓴 방향 설정 (바뀔 때만 다시 씀) */
   private flipShown: boolean | null = null;
   private parkShown: boolean | null = null;
+  /** 차 그림 자세 (매 프레임 같은 객체) */
+  private pose: ForkliftPose = { x: 0, z: 0, heading: 0, steer: 0, roll: 0, lift: 0, tilt: 0, wheel: 0, liftLever: 0, tiltLever: 0 };
+  /** 기어 버튼 (매 프레임 찾지 않음) */
+  private gearBtns: HTMLButtonElement[] = [];
+  /** HUD에 마지막으로 칠한 상태: 바뀔 때만 DOM을 건드림 [8단계 성능] */
+  private hudGear: Gear | null = null;
+  private hudLean: boolean | null = null;
+  private hudChase: boolean | null = null;
 
   constructor(scene: THREE.Scene, q: QLevel) {
     this.scene = scene;
@@ -164,7 +177,8 @@ export class DriveScreen {
   }
 
   private bindUi() {
-    for (const b of document.querySelectorAll<HTMLButtonElement>('#gear-box [data-gear]')) {
+    this.gearBtns = [...document.querySelectorAll<HTMLButtonElement>('#gear-box [data-gear]')];
+    for (const b of this.gearBtns) {
       b.onclick = () => {
         if (this.locked || this.paused) return;
         if (!this.v.setGear(b.dataset.gear as Gear)) this.toast('멈춘 뒤 바꾸세요');
@@ -230,12 +244,23 @@ export class DriveScreen {
       this.blend.after(this.cur);
     }
     // 몸 내밀기는 서 있거나 천천히 꽂을 때만: 달리면 저절로 풀고 한 줄
-    if (this.lean && Math.abs(v.speed) > LEAN_MAX_SPEED) {
+    if (this.lean && !leanHolds(v.speed)) {
       this.lean = false;
       this.toast('달릴 땐 고개를 안으로');
     }
     const b = this.paused ? this.blend.blend(this.cur, 1) : this.blend.blend(this.cur, this.acc / SIM_DT);
-    this.fork.setPose({ x: b.x, z: b.z, heading: b.heading, steer: b.steer, roll: b.roll, lift: b.lift, tilt: b.tilt, wheel: v.wheelAngle, liftLever: mast.input.lift, tiltLever: mast.input.tilt });
+    const fp = this.pose;
+    fp.x = b.x;
+    fp.z = b.z;
+    fp.heading = b.heading;
+    fp.steer = b.steer;
+    fp.roll = b.roll;
+    fp.lift = b.lift;
+    fp.tilt = b.tilt;
+    fp.wheel = v.wheelAngle;
+    fp.liftLever = mast.input.lift;
+    fp.tiltLever = mast.input.tilt;
+    this.fork.setPose(fp);
     this.drawLoad(b);
     this.course.update(dt);
     this.clock += dt;
@@ -313,8 +338,8 @@ export class DriveScreen {
     } else {
       // 세로 화면은 가로 시야를 지키려고 세로 화각을 넓힘 (굴착앱 cabFov)
       cam.fov = portrait ? 88 : 62;
-      const tip = this.fork.root.worldToLocal(this.fork.forkTips.getWorldPosition(new THREE.Vector3()));
-      const e0 = this.fork.eyeBase;
+      const tip = this.fork.root.worldToLocal(this.fork.forkTips.getWorldPosition(_tip));
+      const e0 = this.fork.eyeBaseTo(_eye);
       // 왼쪽 포크 바깥 날과 파렛트 왼쪽 면 사이, 포크 끝 조금 앞을 봄: 둘이 한 화면에 (강사 검수 3차 보류 → 6차)
       const g = cabGaze(this.v.gear, this.v.steer, this.v.speed, this.lean, { eye: e0, tip: leanAim(tip, FORKLIFT.forkZ + FORKLIFT.forkW / 2, PALLET_DIM.size / 2) });
       const s = 1 - Math.exp(-dt / GAZE_T);
@@ -328,11 +353,14 @@ export class DriveScreen {
       gz.ex += (g.eye.x - gz.ex) * s;
       gz.ey += (g.eye.y - gz.ey) * s;
       gz.ez += (g.eye.z - gz.ez) * s;
-      const local = this.fork.eyeBase.add(new THREE.Vector3(gz.ex, gz.ey, gz.ez));
+      const local = this.fork.eyeBaseTo(_eye);
+      local.x += gz.ex;
+      local.y += gz.ey;
+      local.z += gz.ez;
       this.fork.eyeAt(local, cam.position);
-      const dir = new THREE.Vector3(Math.cos(gz.yaw) * Math.cos(gz.pitch), Math.sin(gz.pitch), -Math.sin(gz.yaw) * Math.cos(gz.pitch));
+      const dir = _dir.set(Math.cos(gz.yaw) * Math.cos(gz.pitch), Math.sin(gz.pitch), -Math.sin(gz.yaw) * Math.cos(gz.pitch));
       dir.transformDirection(this.fork.root.matrixWorld);
-      cam.lookAt(cam.position.clone().add(dir));
+      cam.lookAt(_at.copy(cam.position).add(dir));
     }
     cam.aspect = aspect;
     cam.updateProjectionMatrix();
@@ -340,10 +368,13 @@ export class DriveScreen {
 
   private hud(dt: number) {
     const v = this.v;
-    for (const b of document.querySelectorAll<HTMLButtonElement>('#gear-box [data-gear]')) b.classList.toggle('on', b.dataset.gear === v.gear);
-    $('btn-park').classList.toggle('on', v.parking);
+    if (v.gear !== this.hudGear) {
+      this.hudGear = v.gear;
+      for (const b of this.gearBtns) b.classList.toggle('on', b.dataset.gear === v.gear);
+    }
     if (v.parking !== this.parkShown) {
       this.parkShown = v.parking;
+      $('btn-park').classList.toggle('on', v.parking);
       $('park-st').textContent = v.parking ? '걸림' : '풀림';
     }
     const flip = leverFlip();
@@ -358,8 +389,14 @@ export class DriveScreen {
       words('lever-lift', '올림', '내림');
       words('lever-tilt', '뒤로', '앞으로');
     }
-    $('btn-lean').classList.toggle('on', this.lean);
-    $('btn-view').classList.toggle('on', this.chase);
+    if (this.lean !== this.hudLean) {
+      this.hudLean = this.lean;
+      $('btn-lean').classList.toggle('on', this.lean);
+    }
+    if (this.chase !== this.hudChase) {
+      this.hudChase = this.chase;
+      $('btn-view').classList.toggle('on', this.chase);
+    }
     const side = Math.abs(v.steer) >= FORKLIFT.maxSteer - 1e-3 ? Math.sign(v.steer) : 0;
     this.wheel.draw(v.wheelAngle, v.lockPush, side);
     v.lockPush = 0;

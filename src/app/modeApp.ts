@@ -31,6 +31,7 @@ const RESULT_DELAY = 1.4;
 /** 레슨 실격 뒤 처음으로 돌아가기까지 (s) [가정] */
 const LESSON_REWIND = 1.6;
 
+const NO_HINTS: readonly string[] = [];
 /** 레슨 지시의 조작부 이름 → 화면 요소 (그 요소에 테두리) */
 const HINT: Record<string, string> = {
   리프트: '#lever-lift',
@@ -65,7 +66,10 @@ export class ModeApp {
   private timers: { t: number; f: () => void }[] = [];
   private demoPilot: Autopilot | null = null;
   private slow = false;
+  /** '' = 다음 프레임에 레슨 판을 꼭 다시 그림 */
   private panelKey = '';
+  private panelLast: { title: string; text: string; note: string | null; demo: boolean; cleared: boolean; slow: boolean; hasNext: boolean } | null = null;
+  private hintRef: readonly string[] | null = null;
   private hintKey = '';
   private guideKey = '';
   private ctx: LessonCtx;
@@ -157,7 +161,7 @@ export class ModeApp {
     this.screen.paused = !driving;
     this.screen.locked = p === 'demo';
     if (driving) this.overlay(null);
-    if (!driving) this.hints([]);
+    if (!driving) this.hints(NO_HINTS);
     $('lesson').hidden = !(driving && this.mode === 'tutorial');
     this.guideKey = '';
     $('guide').hidden = true;
@@ -463,12 +467,14 @@ export class ModeApp {
         canDemo: true,
         hasNext: i >= 0 && i < LESSONS.length - 1,
       };
-      const key = JSON.stringify(p);
-      if (key !== this.panelKey) {
-        this.panelKey = key;
+      // 글자가 바뀔 때만 다시 그림. 매 프레임 문자열로 만들지 않고 칸마다 비교 [8단계 성능]
+      const last = this.panelLast;
+      if (!this.panelKey || !last || last.title !== p.title || last.text !== p.text || last.note !== p.note || last.demo !== p.demo || last.cleared !== p.cleared || last.slow !== p.slow || last.hasNext !== p.hasNext) {
+        this.panelKey = 'drawn';
+        this.panelLast = p;
         $('lesson').innerHTML = lessonPanelHtml(p);
       }
-      this.hints(tu.cleared ? [] : (tu.current?.labels ?? []));
+      this.hints(tu.cleared ? NO_HINTS : (tu.current?.labels ?? NO_HINTS));
       return;
     }
     // 길잡이 한 줄: 연습 시험은 단계마다, 자유 연습은 출발 전 첫 행동만 [초심자 검수 7차].
@@ -488,7 +494,10 @@ export class ModeApp {
     }
   }
 
-  private hints(labels: string[]) {
+  private hints(labels: readonly string[]) {
+    // 같은 배열(같은 단계)이면 바로 끝 (매 프레임 join 안 함)
+    if (labels === this.hintRef) return;
+    this.hintRef = labels;
     const key = labels.join('|');
     if (key === this.hintKey) return;
     this.hintKey = key;

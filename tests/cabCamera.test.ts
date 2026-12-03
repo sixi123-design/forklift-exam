@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { describe, expect, it, test } from 'vitest';
 import { cabGaze } from '../src/app/cabCamera';
 
 const deg = Math.PI / 180;
@@ -93,4 +93,14 @@ test.each([
   }
   // 몸은 자리에: 눈은 차 옆면에서 고개 하나 (0.25m) 안쪽까지만 내밈 [가정]
   expect(LEAN_EYE.z).toBeGreaterThan(-FORKLIFT.D / 2 - 0.25);
+});
+
+describe('몸 내밀기 저절로 풀림 (LEAN_MAX_SPEED) [6차 재검토 빈 곳]', () => {
+  it('서 있거나 꽂는 크리프(약 0.35m/s)·경계값까지는 그대로, 넘으면 풂 — 앞뒤 같음', async () => {
+    const { leanHolds, LEAN_MAX_SPEED } = await import('../src/app/cabCamera');
+    expect(LEAN_MAX_SPEED).toBeGreaterThan(0.35 * 1.5);
+    expect(LEAN_MAX_SPEED).toBeLessThan(1.5);
+    for (const s of [0, 0.35, -0.35, LEAN_MAX_SPEED, -LEAN_MAX_SPEED]) expect(leanHolds(s)).toBe(true);
+    for (const s of [LEAN_MAX_SPEED + 0.01, -(LEAN_MAX_SPEED + 0.01), 3]) expect(leanHolds(s)).toBe(false);
+  });
 });

@@ -3,6 +3,7 @@
 //  1. 홈 첫 화면: 주소를 연 뒤 홈 카드가 붙기까지 (ms), 첫 그림(FCP)
 //  2. 운전 한 프레임: 자유 연습 운전 중 5초 — 프레임 간격 평균·p95, 메인 스레드 스크립트 시간/프레임 (Performance.getMetrics)
 //  3. 홈 가만히: 5초 동안 스크립트 시간/초 (그리지 않는 화면이 일을 덜 하는지)
+//     그리기 수·삼각형 (renderer.info, 화질 부드럽게)
 //  4. 빨리 감기 준비: 구간 다시 하기 5곳 + 레슨 4개 시작까지 (ms)
 // 결과는 표준 출력 + %TEMP%\fk-review-shots\p8\perf-<rate>x.json. 판정(ALL OK)은 '준비 1.5초 안·운전 스크립트 8ms/프레임 안' [가정: 6배 느린 CPU 기준].
 import { spawn } from 'node:child_process';
@@ -79,7 +80,9 @@ try {
   await b.js('__auto({})');
   await b.sleep(1500);
   out.drive = await busy(5, () => frames(5));
-  console.log(`drive: frame avg ${out.drive.avg}ms p95 ${out.drive.p95}ms (${out.drive.n} frames) · script ${out.drive.scriptPerFrame}ms/frame`);
+  out.drive.calls = await b.js('__gl.info.render.calls');
+  out.drive.tris = await b.js('__gl.info.render.triangles');
+  console.log(`drive: frame avg ${out.drive.avg}ms p95 ${out.drive.p95}ms (${out.drive.n} frames) · script ${out.drive.scriptPerFrame}ms/frame · draw calls ${out.drive.calls} · tris ${out.drive.tris}`);
 
   // 4. 빨리 감기 준비
   const prep = async (label, go) => {
