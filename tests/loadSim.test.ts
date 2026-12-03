@@ -281,3 +281,20 @@ test('low carried pallet slid sideways over std pallet is not set down on it', (
   expect(mv.pose.y).toBeCloseTo(y, 9);
   expect(r.of('place').length).toBe(0);
 });
+
+test('low carried pallet sliding in from the side does not shove std pallet', () => {
+  const r = carriedLow(0.05);
+  const sp = r.c.stdPallet.c;
+  const mv = r.sim.moving;
+  // 실린 파렛트 중심이 표준 파렛트보다 fwd(+x)로 0.1m 뒤, 옆(−z) 1.2m
+  const prev = { x: r.v.frontAxle.x, z: r.v.frontAxle.z, heading: r.v.heading, speed: 0 };
+  const off = { x: sp.x - 0.1 - mv.pose.x, z: sp.z - 1.2 - mv.pose.z };
+  r.v.frontAxle = { x: prev.x + off.x, z: prev.z + off.z };
+  r.sim.step(DT, r.v, r.mast, prev);
+  const s0 = { ...r.sim.std.pose };
+  // 옆으로 1.2m 미끄러져 들어옴 (fwd로는 안 움직임)
+  for (let i = 0; i < 120; i++) r.step(0, 0.01);
+  const pushed = r.of('pushed').filter((e) => e.who === 'std');
+  expect(pushed.every((e) => e.dist <= 0.001 + 1e-9)).toBe(true);
+  expect(Math.hypot(r.sim.std.pose.x - s0.x, r.sim.std.pose.z - s0.z)).toBeLessThan(0.02);
+});

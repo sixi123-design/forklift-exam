@@ -20,6 +20,8 @@ const GATE2 = GATE * GATE;
 const BACKREST_T = 0.05;
 /** 포크가 땅에 닿음 (m), Mast.onGround와 같은 값 */
 const FORK_GROUND = 0.005;
+/** 표준 파렛트를 한 스텝에 밀 수 있는 양 = 실린 파렛트가 이번 스텝 fwd로 나간 만큼 + 이 여유 (m) [가정] 부동소수 여유 */
+const PUSH_SLACK = 0.001;
 const S = PALLET_DIM.size;
 const H = S / 2;
 
@@ -94,6 +96,7 @@ export class LoadSim {
     const mv = this.moving;
     const std = this.std;
     const wasCarried = mv.state === 'forks';
+    const mv0 = { x: mv.pose.x, z: mv.pose.z };
 
     // 1. 옮길 파렛트: 실렸으면 따라가기 → 미끄러짐, 아니면 가까울 때만
     if (mv.state === 'forks') {
@@ -108,7 +111,11 @@ export class LoadSim {
 
     // 2. 표준 파렛트: 실린 파렛트가 표준 파렛트 윗면보다 낮으면 fwd 방향 겹친 만큼 밀고, 포크 날과도 본다
     if (std.state !== 'fallen' && near(std.pose)) {
-      if (mv.state === 'forks' && mv.pose.y < std.pose.y + PALLET_H) ev.push(...this.pushStd(fwd, axle));
+      if (mv.state === 'forks' && mv.pose.y < std.pose.y + PALLET_H) {
+        // 실린 파렛트가 이번 스텝 fwd로 나간 거리 (차 이동 + 미끄러짐)
+        const adv = (mv.pose.x - mv0.x) * fwd.x + (mv.pose.z - mv0.z) * fwd.z;
+        ev.push(...this.pushStd(fwd, axle, adv));
+      }
       ev.push(...std.step(f, moved, this.supportFor(std)));
       ev.push(...this.offDrum(std));
       this.checked++;
@@ -186,8 +193,12 @@ export class LoadSim {
     return Math.hypot(p.pose.x - d.c.x, p.pose.z - d.c.z) > DRUM_R ? p.fall() : [];
   }
 
-  /** 실린 파렛트가 표준 파렛트에 fwd 방향으로 파고든 만큼 표준 파렛트를 민다 (뒤에서 부딪칠 때만) */
-  private pushStd(fwd: P, axle: P): LoadEvent[] {
+  /**
+   * 실린 파렛트가 표준 파렛트에 fwd 방향으로 파고든 만큼 표준 파렛트를 민다.
+   * 정면으로 부딪칠 때만 (fwd 깊이가 옆 겹침보다 작음): 옆에서 미끄러져 들어오면 밀지 않는다.
+   * 한 스텝에 미는 양은 실린 파렛트가 이번 스텝 fwd로 나간 만큼까지 (adv + PUSH_SLACK)
+   */
+  private pushStd(fwd: P, axle: P, adv: number): LoadEvent[] {
     const a = this.moving.pose;
     const b = this.std.pose;
     const left = { x: fwd.z, z: -fwd.x };
@@ -198,8 +209,9 @@ export class LoadSim {
     if (ua >= ub) return [];
     const lat = halfAlong(a.heading, left) + halfAlong(b.heading, left) - Math.abs(side(a) - side(b));
     if (lat <= 0) return [];
-    const pen = ua + halfAlong(a.heading, fwd) - (ub - halfAlong(b.heading, fwd));
-    if (pen <= 0) return [];
+    const depth = ua + halfAlong(a.heading, fwd) - (ub - halfAlong(b.heading, fwd));
+    if (depth <= 0 || depth > lat) return [];
+    const pen = Math.min(depth, Math.max(adv, 0) + PUSH_SLACK);
     b.x += fwd.x * pen;
     b.z += fwd.z * pen;
     return [{ t: 'pushed', who: 'std', dist: pen }];
