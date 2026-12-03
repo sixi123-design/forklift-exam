@@ -1,6 +1,13 @@
 // dist/ 를 gh-pages 브랜치로 강제 푸시 (GitHub Pages: gh-pages 브랜치 / 루트)
 import { execSync } from 'node:child_process';
 import { rmSync, writeFileSync } from 'node:fs';
+import { buildEnv, missingPay } from './payEnv.mjs';
+// 직접 불러도 결제 설정이 비면 멈춤 (npm run deploy는 빌드 전에도 검사함)
+const miss = missingPay(await buildEnv());
+if (miss.length) {
+  console.error(`검로드 결제 설정이 비어 있어 배포를 멈춥니다: ${miss.join(', ')}`);
+  process.exit(1);
+}
 const remote = execSync('git remote get-url origin').toString().trim();
 const run = (c) => execSync(c, { cwd: 'dist', stdio: 'inherit' });
 rmSync('dist/.git', { recursive: true, force: true }); // 이전 배포 기록 제거

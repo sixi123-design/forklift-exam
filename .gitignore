@@ -4,3 +4,5 @@ dist
 .env
 .env.local
 .superpowers/
+.env.*.local
+.env.production

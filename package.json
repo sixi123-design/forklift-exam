@@ -9,7 +9,7 @@
     "preview": "vite preview --host",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "deploy": "node scripts/cleanTree.mjs && npm test && npm run build && node scripts/deploy.mjs"
+    "deploy": "node scripts/cleanTree.mjs && node scripts/payEnv.mjs && npm test && npm run build && node scripts/deploy.mjs"
   },
   "dependencies": {
     "three": "0.170.0"
