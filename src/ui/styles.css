@@ -814,3 +814,274 @@ body[data-phase='drive'] .lesson:not([hidden]) ~ .toast {
     min-width: 0;
   }
 }
+
+/* ---------- 7단계: 홈 · 결제 창 · 설정. 같은 차분한 카드, 연출 없음 ---------- */
+.modal {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  background: rgba(24, 26, 32, 0.5);
+  z-index: 40;
+}
+.modal[hidden] {
+  display: none;
+}
+/* 홈 */
+.card.home {
+  width: min(760px, 100%);
+}
+.home-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.home-name h1 {
+  margin: 0;
+  font: 900 22px var(--font);
+  letter-spacing: -0.02em;
+}
+.home-name p {
+  margin: 2px 0 0;
+  color: var(--dim);
+  font: 600 13px var(--font);
+}
+.home-btns {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+}
+.home-buyer {
+  margin: 0;
+  color: var(--dim);
+  font: 600 13px var(--font);
+}
+.home-recent {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 4px 4px 4px 12px;
+  border-radius: 12px;
+  background: rgba(29, 29, 34, 0.06);
+}
+.home-recent p {
+  flex: 1 1 auto;
+  margin: 0;
+  font: 700 14px var(--font);
+}
+.home-recent .btn {
+  flex: none;
+  background: #fff;
+}
+.mode-card b {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+.pick-row .tag {
+  margin-left: 0;
+}
+.pick-row .tag.free {
+  background: rgba(47, 107, 58, 0.14);
+  color: #2f6b3a;
+}
+.pick-row .tag.pass {
+  background: rgba(240, 160, 32, 0.2);
+  color: #7a4c00;
+}
+.pick-row .tag.lock {
+  background: rgba(29, 29, 34, 0.08);
+  color: var(--dim);
+}
+.mc-prog {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+.mc-prog .dots {
+  display: flex;
+  gap: 4px;
+}
+.mc-prog .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px #b9b7b0;
+}
+.mc-prog .dot.on {
+  background: var(--c-f);
+  box-shadow: inset 0 0 0 1.5px #237a4a;
+}
+.mc-prog em {
+  font: normal 700 12px var(--font);
+  color: var(--ink);
+}
+.pick-row .mc-note {
+  color: #7a4c00;
+  font: 600 12px var(--font);
+}
+@media (orientation: portrait) {
+  .home-top {
+    flex-wrap: wrap;
+  }
+  .home-btns {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .home-name h1 {
+    font-size: 24px;
+  }
+}
+/* 결제 창 */
+.card.pay,
+.card.settings {
+  position: relative;
+}
+.card.pay {
+  width: min(440px, 100%);
+}
+.pw-x {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+.card.pay .card-title,
+.card.settings .card-title {
+  padding-right: 72px;
+}
+.pw-runs {
+  margin: 0 0 8px;
+  color: #7a4c00;
+  font: 700 14px var(--font);
+}
+.pw-perks {
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+}
+.pw-perks li {
+  position: relative;
+  padding-left: 18px;
+  font: 600 14px var(--font);
+}
+.pw-perks li::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 0.45em;
+  width: 8px;
+  height: 4px;
+  border-left: 2px solid var(--c-f);
+  border-bottom: 2px solid var(--c-f);
+  transform: rotate(-45deg);
+}
+.pw-once {
+  margin: 0;
+  font: 800 14px var(--font);
+}
+.pw-how {
+  margin: 2px 0 0;
+  color: var(--dim);
+  font: 600 13px var(--font);
+}
+.pw-test {
+  margin: 8px 0 0;
+  padding: 4px 8px;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px rgba(229, 72, 59, 0.5);
+  color: #a3261b;
+  font: 700 13px var(--font);
+}
+.card.pay .actions .btn {
+  flex: 1 1 0;
+}
+.pw-link {
+  display: block;
+  margin: 12px auto 0;
+}
+.pw-code-row {
+  display: flex;
+  gap: 12px;
+}
+.pw-code-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgba(29, 29, 34, 0.25);
+  color: var(--ink);
+  /* 16px 아래면 아이폰이 확대함 */
+  font: 700 16px var(--font);
+}
+.pw-err {
+  margin: 8px 0 0;
+  color: #a3261b;
+  font: 700 13px var(--font);
+}
+/* 설정 */
+.card.settings {
+  width: min(760px, 100%);
+}
+.set-grid {
+  display: grid;
+  gap: 12px;
+}
+.set-h {
+  margin: 0 0 6px;
+  font: 800 14px var(--font);
+}
+.set-h small {
+  margin-left: 4px;
+  color: var(--dim);
+  font: 600 12px var(--font);
+}
+.set-v {
+  margin: 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font: 600 14px var(--font);
+}
+/* 칸 고르기: 한 묶음 (기어 묶음처럼 칸 사이가 붙음) */
+.seg {
+  display: flex;
+  gap: 4px;
+  padding: 2px;
+  border-radius: 12px;
+  background: rgba(29, 29, 34, 0.06);
+}
+.seg .btn {
+  flex: 1 1 0;
+  padding: 0 6px;
+  background: transparent;
+  font-size: 14px;
+}
+.seg .btn.on {
+  background: var(--ink);
+  color: #fff;
+  box-shadow: none;
+}
+.btn.warn {
+  background: rgba(229, 72, 59, 0.14);
+  color: #a3261b;
+}
+@media (orientation: landscape) {
+  .set-grid {
+    grid-template-columns: 1fr 1fr;
+    column-gap: 18px;
+  }
+}

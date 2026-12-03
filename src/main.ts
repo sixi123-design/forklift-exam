@@ -1,12 +1,14 @@
 /**
- * 진입점: 렌더러·빛·장면 + 운전 화면 + 모드 흐름(6단계: 임시 모드 고르기 → 점검 → 운전 → 결과).
- * 화질은 자동(느리면 내림) — 판정은 화질과 무관.
- * 주소 ?mode=free|practice|exam|tutorial 이면 그 모드로 바로 (판을 여는 문은 app.begin 하나).
+ * 진입점: 렌더러·빛·장면 + 운전 화면 + 모드 흐름(홈 → 점검 → 운전 → 결과).
+ * 화질은 설정(자동이면 느릴 때 내림) — 판정은 화질과 무관.
+ * 주소 ?mode=free|practice|exam|tutorial 이면 그 모드로 바로 (판을 여는 문은 app.begin 하나: 이용권이 없으면 홈 + 결제 창).
+ * 이용권: 열 때 한 번 recheck(환불된 코드 잠금). 개발 서버만 ?pro=1/?pro=0 (entitlement.ts).
  * ?dev = 검수 손잡이(__auto, skipcheck)만, ?debug = ?dev + 개발자 숫자 줄. 사용자 화면엔 둘 다 없음.
  */
 import * as THREE from 'three';
 import { DriveScreen } from './app/driveScreen';
 import { ModeApp } from './app/modeApp';
+import { recheck } from './core/entitlement';
 import type { ModeKey } from './core/ruleEngine';
 import { current, Q, tick } from './ui/quality';
 import './ui/styles.css';
@@ -34,6 +36,13 @@ const dev = debug || qs.has('dev');
 const want = qs.get('mode') as ModeKey | null;
 if (want === 'free' || want === 'practice' || want === 'exam' || want === 'tutorial') app.begin(want, { skipCheck: dev && qs.has('skipcheck') });
 else app.showPick();
+// 화질 설정: 해상도는 바로 (안티에일리어싱은 렌더러를 새로 만들어야 해서 다음에 켤 때)
+app.home.onQuality = (lv) => {
+  renderer.setPixelRatio(Math.min(devicePixelRatio, Q[lv].dprCap));
+  app.redraw();
+};
+// 열 때 한 번: 환불된 코드면 잠금 (오프라인이면 그대로)
+void recheck().then(() => app.refreshHome());
 if (dev) {
   (window as unknown as { __THREE: typeof THREE }).__THREE = THREE;
   // 자동 운전: 지금 판 출발 자리에서 __auto({...틀린 판})
@@ -46,6 +55,7 @@ if (dev) {
 
 function resize() {
   renderer.setSize(innerWidth, innerHeight);
+  app.redraw();
 }
 addEventListener('resize', resize);
 resize();
@@ -56,8 +66,9 @@ let qT = 0;
 function loop(now: number) {
   const dt = Math.min(0.25, (now - last) / 1000);
   last = now;
-  // 준비 중(빨리 감기)은 일부러 프레임을 다 씀: 화질 재기에서 뺌 [최종 검토 I2]
-  if (app.busy) qT = 0;
+  // 그리는 프레임만 화질을 잼: 준비 중(빨리 감기)은 일부러 프레임을 다 쓰고 [최종 검토 I2], 홈·결과는 3D를 안 그림 [7차]
+  const draw = app.needsDraw();
+  if (app.busy || !draw) qT = 0;
   else frameAvg = frameAvg * 0.95 + dt * 1000 * 0.05;
   // 화질 자동 조정은 2초에 한 번
   qT += dt;
@@ -68,7 +79,7 @@ function loop(now: number) {
   }
   app.frame(dt);
   screen.frame(dt, innerWidth / Math.max(1, innerHeight));
-  if (!app.busy) renderer.render(scene, screen.camera);
+  if (draw) renderer.render(scene, screen.camera);
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);

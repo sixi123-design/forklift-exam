@@ -13,14 +13,15 @@ import { makeReport, recordResult } from '../sim/resultReport';
 import { FastForward, makeRig } from '../sim/rig';
 import { StartCheck, type CheckItem } from '../sim/startCheck';
 import { Tutor, type Lesson } from '../sim/tutorial';
-import { LEVER_FLIP_KEY, loadFlag } from '../ui/prefs';
-import { checkHtml, lessonPanelHtml, lessonsHtml, pickHtml, prepHtml, sectionsHtml, sheetHtml, STAGE_GUIDE } from '../ui/modeViews';
+import { leverFlip } from '../ui/prefs';
+import { checkHtml, lessonPanelHtml, lessonsHtml, prepHtml, sectionsHtml, sheetHtml, STAGE_GUIDE } from '../ui/modeViews';
 import { resultHtml } from '../ui/resultView';
 import { primeAudio, whistle } from '../ui/signal';
 import type { DriveScreen } from './driveScreen';
 import { Shop } from './shop';
-import { menu, type Action, type Phase } from './flow';
-import { canStart, MODE_SPECS, SECTIONS, type ModeSpec } from './modes';
+import { ACTION_LABEL, menu, type Action, type Phase } from './flow';
+import { HomeUi } from './homeUi';
+import { gate, MODE_SPECS, SECTIONS, type ModeSpec } from './modes';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 /** 빨리 감기 한 프레임 예산 (ms). 준비 중엔 3D를 안 그려서(busy) 프레임 대부분을 빨리 감기에 씀 [가정: 카드가 멈춘 것처럼 보이지 않게] */
@@ -47,6 +48,10 @@ const HINT: Record<string, string> = {
 export class ModeApp {
   /** 이용권 상태 (7단계): 문(begin)이 묻는다 */
   readonly shop = new Shop();
+  /** 홈·결제 창·설정 */
+  readonly home: HomeUi;
+  /** 3D를 더 그릴 프레임 수 (홈·목록·결과는 들어올 때만 그림) */
+  private drawLeft = 2;
   phase: Phase = 'pick';
   mode: ModeKey = 'free';
   lesson: Lesson<LessonCtx> | null = null;
@@ -94,6 +99,7 @@ export class ModeApp {
       },
       flip: false,
     };
+    this.home = new HomeUi(this);
     screen.onStep = (ev, dt) => this.onStep(ev, dt);
     document.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
@@ -105,6 +111,21 @@ export class ModeApp {
   /** 준비 중(빨리 감기): 3D를 그리지 않음 (main.ts). 캔버스는 마지막 그림을 그대로 보여 줌 */
   get busy(): boolean {
     return this.phase === 'prep';
+  }
+
+  /**
+   * 이번 프레임에 3D를 그릴까 (main.ts). 운전·시범·점검은 매 프레임, 준비 중은 안 그림,
+   * 홈·레슨 목록·결과는 멈춘 장면이라 들어올 때(와 redraw 뒤) 몇 프레임만 [7차: 홈에서 3D 루프 안 돌림]
+   */
+  needsDraw(): boolean {
+    const p = this.phase;
+    if (p === 'prep') return false;
+    if (p === 'drive' || p === 'demo' || p === 'check') return true;
+    return this.drawLeft-- > 0;
+  }
+  /** 화면 크기·화질이 바뀜: 멈춘 장면도 다시 그림 */
+  redraw() {
+    this.drawLeft = 2;
   }
 
   get spec(): ModeSpec {
@@ -125,6 +146,7 @@ export class ModeApp {
   }
   private setPhase(p: Phase) {
     this.phase = p;
+    this.drawLeft = 2;
     document.body.dataset.phase = p;
     this.sheet(null);
     const driving = p === 'drive' || p === 'demo';
@@ -146,7 +168,11 @@ export class ModeApp {
     this.timers = [];
     this.screen.setExaminer(false);
     this.setPhase('pick');
-    this.overlay(pickHtml());
+    this.overlay(this.home.html());
+  }
+  /** 홈 글자만 다시 (이용권·기록이 바뀜) */
+  refreshHome() {
+    if (this.phase === 'pick') this.overlay(this.home.html());
   }
   showLessons() {
     this.timers = [];
@@ -160,15 +186,17 @@ export class ModeApp {
   }
 
   /**
-   * 판을 여는 단 한 곳 [최종 검토 I3]: 모드 고르기·주소 ?mode=·다시 하기·구간 다시 하기·레슨이 모두 여기로.
-   * 7단계는 canStart(잠김 → 결제 안내)와 하루 무료판 쓰기를 여기에만 건다.
+   * 판을 여는 단 한 곳 [최종 검토 I3]: 홈·주소 ?mode=·다시 하기·구간 다시 하기·레슨이 모두 여기로.
+   * 이용권 [7차]: gate가 open이 아니면 홈을 깔고 결제 창 (창을 닫아도 홈). 무료 표로 연 판인지 Shop에 적음.
    * from: 그 구간부터 (자동 운전 빨리 감기). lessonId: 배우기의 그 레슨.
    */
   begin(mode: ModeKey, opt: { from?: Mark; skipCheck?: boolean; lessonId?: string; notice?: string | null } = {}): boolean {
-    if (!canStart(mode, this.shop.access())) {
+    if (gate(mode, this.shop.access()) !== 'open') {
       this.showPick();
+      this.home.openPay(mode);
       return false;
     }
+    this.shop.opened(mode);
     this.mode = mode;
     if (mode === 'tutorial') {
       if (opt.lessonId) this.openLesson(opt.lessonId, opt.notice ?? null);
@@ -240,7 +268,7 @@ export class ModeApp {
     this.screen.timeScale = this.slow ? 0.5 : 1;
     const begin = () => {
       if (!l.noJudge && !l.from) this.screen.judge.signal();
-      this.ctx.flip = loadFlag(LEVER_FLIP_KEY, false);
+      this.ctx.flip = leverFlip();
       this.tutor = new Tutor(l, this.ctx);
       this.tutor.notice = notice;
       this.drive();
@@ -273,6 +301,8 @@ export class ModeApp {
     if (!this.reported) {
       this.reported = true;
       recordResult(rep, this.mode);
+      // 무료 표로 연 연습 시험: 결과가 나오면 그날 1판 (10초 전이어도) [7차]
+      this.shop.end();
     }
     return rep;
   }
@@ -282,7 +312,7 @@ export class ModeApp {
     const rep = this.record();
     this.setPhase('result');
     const btns = menu('result', this.mode)
-      .map((a) => `<button class="btn${a === 'retry' ? ' go' : ''}" data-act="${a}">${a === 'retry' ? '다시 하기' : a === 'pick' ? '모드 고르기' : '레슨 목록'}</button>`)
+      .map((a) => `<button class="btn${a === 'retry' ? ' go' : ''}" data-act="${a}">${ACTION_LABEL[a]}</button>`)
       .join('');
     this.overlay(`<div class="card result">${resultHtml(rep, `<div class="actions">${btns}</div>`)}</div>`);
   }
@@ -341,11 +371,15 @@ export class ModeApp {
         this.screen.timeScale = this.slow ? 0.5 : 1;
         this.panelKey = '';
         return;
+      default:
+        this.home.act(a, d);
     }
   }
 
   // ---------- 매 스텝 (고정 60Hz) ----------
   private onStep(ev: JudgeEvent[], dt: number) {
+    // 무료 표로 연 연습 시험: 신호 뒤 운전 시간 (10초 넘으면 그날 1판) [7차]
+    if (this.mode === 'practice' && this.phase === 'drive') this.shop.tick(dt);
     const tu = this.tutor;
     if (tu && this.mode === 'tutorial') {
       if (tu.update(dt) && tu.cleared && this.phase === 'drive' && this.lesson) markLessonDone(this.lesson.id);

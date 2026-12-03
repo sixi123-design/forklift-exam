@@ -57,16 +57,15 @@ export function homeHtml(s: HomeState): string {
   const recent = s.recent
     ? `<div class="home-recent"><p>${esc(s.recent.text)}</p>${s.recent.lesson ? `<button class="btn" data-act="lesson" data-id="${esc(s.recent.lesson)}">이 부분 연습</button>` : ''}</div>`
     : '';
-  const foot = s.pro
+  const buy = s.pro
     ? `<p class="home-buyer">이용권 열림${s.buyer ? ` · 구매자 ${esc(s.buyer)}` : ''}</p>`
     : '<button class="btn ghost" data-act="payCode">구매 코드가 있어요</button>';
   return (
     `<div class="card home">` +
     `<div class="home-top"><div class="home-name"><h1>${esc(APP_NAME)}</h1><p>지게차운전기능사 실기 · 코스운전 및 작업</p></div>` +
-    `<button class="btn" data-act="settings">설정</button></div>` +
+    `<div class="home-btns">${buy}<button class="btn" data-act="settings">설정</button></div></div>` +
     recent +
     `<div class="pick-list home-modes">${cards}</div>` +
-    `<div class="home-foot">${foot}</div>` +
     `</div>`
   );
 }
@@ -144,6 +143,8 @@ export interface SettingsState {
   buyer: string | null;
   /** 기록 지우기를 한 번 누름 (한 번 더 누르면 지움) */
   resetArmed: boolean;
+  /** 방금 지움 */
+  resetDone?: boolean;
 }
 
 /** 칸 고르기 한 줄 */
@@ -151,7 +152,7 @@ function seg(act: string, opts: readonly string[], on: number): string {
   return `<div class="seg">${opts.map((o, i) => `<button class="btn${i === on ? ' on' : ''}" data-act="${act}" data-v="${i}" aria-pressed="${i === on}">${esc(o)}</button>`).join('')}</div>`;
 }
 function group(head: string, body: string, note = ''): string {
-  return `<div class="set-group"><p class="set-h">${esc(head)}</p>${body}${note ? `<p class="set-note">${esc(note)}</p>` : ''}</div>`;
+  return `<div class="set-group"><p class="set-h">${esc(head)}${note ? ` <small>${esc(note)}</small>` : ''}</p>${body}</div>`;
 }
 
 export function settingsHtml(s: SettingsState): string {
@@ -160,7 +161,7 @@ export function settingsHtml(s: SettingsState): string {
     ? `<p class="set-v">이용권 열림${s.buyer ? ` · 구매자 ${esc(s.buyer)}` : ''}</p>`
     : '<button class="btn" data-act="payCode">구매 코드 넣기</button>';
   return (
-    `<div class="card settings"><p class="card-title">설정</p><div class="set-grid">` +
+    `<div class="card settings"><button class="btn ghost pw-x" data-act="setClose">닫기</button><p class="card-title">설정</p><div class="set-grid">` +
     group('화질', seg('setQ', ['자동', '부드럽게', '보통', '선명하게'], qi), s.aaLater ? '가장자리 다듬기는 다음에 켤 때 바뀌어요' : '느리면 부드럽게') +
     group('레버 방향', seg('setFlip', ['당기면 올림', '밀면 올림'], s.flip ? 1 : 0), '리프트는 올림, 틸트는 뒤로 기울기') +
     group('소리', seg('setSound', ['켬', '끔'], s.sound ? 0 : 1), '출발 신호 호각') +
@@ -169,8 +170,8 @@ export function settingsHtml(s: SettingsState): string {
     group(
       '배운 기록',
       `<button class="btn${s.resetArmed ? ' warn' : ''}" data-act="reset">${s.resetArmed ? '한 번 더 누르면 지워요' : '배운 기록 지우기'}</button>`,
-      '끝낸 레슨과 최근 시험 기록을 지워요',
+      s.resetDone ? '지웠어요' : '끝낸 레슨과 최근 시험 기록을 지워요',
     ) +
-    `</div><div class="actions"><button class="btn go" data-act="setClose">닫기</button></div></div>`
+    `</div></div>`
   );
 }

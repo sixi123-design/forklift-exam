@@ -1,25 +1,15 @@
 /**
- * 모드 흐름 화면 조각 (HTML 문자열): 임시 모드 고르기 · 레슨 목록 · 준비 중 · 시작 점검 · 메뉴 · 구간 · 레슨 판.
+ * 모드 흐름 화면 조각 (HTML 문자열): 레슨 목록 · 준비 중 · 시작 점검 · 메뉴 · 구간 · 레슨 판.
  * 버튼은 data-act로 표시하고 src/app/modeApp.ts가 한 곳에서 받는다. 숫자 없이 짧은 한국어. 강사·초심자 검수 대상 문구 파일입니다.
- * 진짜 홈 화면(세로 포함)·결제는 7단계.
+ * 홈·결제 창·설정은 homeViews.ts (7단계).
  */
 import { ACTION_LABEL, type Action } from '../app/flow';
-import { MODE_ORDER, MODE_SPECS, SECTIONS } from '../app/modes';
+import { MODE_SPECS, SECTIONS } from '../app/modes';
 import type { ModeKey } from '../core/ruleEngine';
 import type { Stage } from '../sim/judge/judge';
 import { CHECK_ITEMS, type StartCheck } from '../sim/startCheck';
 
 const esc = (t: string) => t.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
-
-export function pickHtml(): string {
-  const rows = MODE_ORDER.map((k) => {
-    const s = MODE_SPECS[k];
-    // [초심자 검수 2026-12-04] 처음 온 사람에게 어디부터인지 하나
-    const rec = k === 'tutorial' ? '<span class="tag rec">처음이면 여기부터</span>' : '';
-    return `<button class="pick-row" data-act="mode" data-mode="${k}"><b>${esc(s.title)}${rec}</b><span>${esc(s.sub)}</span></button>`;
-  }).join('');
-  return `<div class="card pick"><p class="card-title">무엇을 할까요</p><div class="pick-list">${rows}</div></div>`;
-}
 
 /** 레슨 목록: 차례 번호(1부터)와 직접 끝낸 레슨 표시 (practiceLog) [초심자 검수 2026-12-04] */
 export function lessonsHtml(lessons: readonly { id: string; title: string; sub: string }[], done: ReadonlySet<string> = new Set()): string {

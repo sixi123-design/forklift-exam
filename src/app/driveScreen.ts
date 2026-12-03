@@ -24,7 +24,7 @@ import { Pedal, SteeringWheel } from '../ui/driveControls';
 import { Pad } from '../ui/gamepad';
 import { Keys } from '../ui/joystick';
 import { Lever, pickAxis } from '../ui/lever';
-import { LEVER_FLIP_KEY, loadFlag } from '../ui/prefs';
+import { leverFlip } from '../ui/prefs';
 import type { QLevel } from '../ui/quality';
 import { cabGaze, leanAim } from './cabCamera';
 import { fixedSteps, SIM_DT } from './loop';
@@ -73,7 +73,7 @@ export class DriveScreen {
   private chase = false;
   private gaze = { yaw: 0, pitch: -0.15, ex: 0, ey: 0, ez: 0 };
   private toastT = 0;
-  /** 시뮬 멈춤 (모드 고르기·점검·준비 중·결과): 그림만 그림 */
+  /** 시뮬 멈춤 (홈·점검·준비 중·결과): 그림만 그림 */
   paused = true;
   /** 시뮬 배속 (배우기 0.5배속) */
   timeScale = 1;
@@ -216,7 +216,7 @@ export class DriveScreen {
       v.input.accel = Math.max(this.accel.value, k.accel, this.pad.accel);
       v.input.brake = Math.max(this.brake.value, k.brake, this.pad.brake);
       // 레버: 기본은 당기면(아래로) 포크 상승·마스트 후경. 게임패드는 오른쪽 스틱 세로 = 리프트, 왼쪽 스틱 세로 = 틸트 (당기면 +)
-      const flip = loadFlag(LEVER_FLIP_KEY, false) ? -1 : 1;
+      const flip = leverFlip() ? -1 : 1;
       mast.input.lift = pickAxis(flip * this.liftLever.value, k.lift, -this.pad.ry);
       mast.input.tilt = pickAxis(flip * this.tiltLever.value, k.tilt, -this.pad.ly);
     } else if (this.locked) v.input.steerRate = 0;
@@ -346,7 +346,7 @@ export class DriveScreen {
       this.parkShown = v.parking;
       $('park-st').textContent = v.parking ? '걸림' : '풀림';
     }
-    const flip = loadFlag(LEVER_FLIP_KEY, false);
+    const flip = leverFlip();
     if (flip !== this.flipShown) {
       this.flipShown = flip;
       // 레버 위 끝(밀기)·아래 끝(당기기)에 하는 일: 기본은 당기면 포크 올림·마스트 뒤로
