@@ -27,6 +27,8 @@ export interface ResultReport {
   main: (FixTip & { name: string }) | null;
   /** 그 밖에 고칠 것 */
   others: { name: string; what: string }[];
+  /** 제일 고칠 것이 없을 때 한 줄 */
+  empty: string;
   /** 아래 작은 안내 */
   note: string;
 }
@@ -51,6 +53,8 @@ export function makeReport(r: JudgeResult, graded: boolean, failStage: Stage | n
     sheet: graded ? { load: r.load, unload: r.unload, total: r.pass ? r.score : 0, loadMax: LOAD_MAX, unloadMax: UNLOAD_MAX, dq: !!r.fail || !r.finished } : null,
     main,
     others: rest.map((f) => ({ name: f.name, what: f.tip.what })),
+    // 중간에 그만둔 판을 '고칠 것 없음'으로 말하지 않음
+    empty: r.finished ? '실격도 고칠 점도 없었어요' : '끝까지 가지 않아 다 보지 못했어요',
     note: graded ? '앱 채점 · 공단 세부 배점은 비공개라 고칠 점 감점은 앱 기준' : '이 모드는 채점하지 않아요. 채점은 연습 시험에서 해요',
   };
 }

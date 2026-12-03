@@ -49,6 +49,9 @@ test('free practice: no stamp, no score sheet', () => {
   expect(r.sheet).toBeNull();
   expect(r.time).toBeNull();
   expect(text(resultHtml(r))).not.toMatch(/합격/);
+  // 중간에 그만둔 판: '고칠 것 없음'이라 하지 않음
+  expect(text(resultHtml(r))).toContain('끝까지 가지 않아');
+  expect(text(resultHtml(r))).not.toContain('고칠 점도 없었어요');
 });
 
 test('every fail and fix code has a fact, an existing lesson, and no digits in the words', () => {

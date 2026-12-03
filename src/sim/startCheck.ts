@@ -6,7 +6,7 @@
  */
 export type CheckItem = 'clothes' | 'belt' | 'park' | 'engine';
 export const CHECK_ITEMS: readonly { key: CheckItem; label: string; note: string }[] = [
-  { key: 'clothes', label: '작업복장', note: '작업하기 알맞은 차림인지 봐요 (안내만)' },
+  { key: 'clothes', label: '작업복장', note: '작업에 알맞은 차림인지 봐요' },
   { key: 'belt', label: '안전벨트', note: '딸깍 소리까지' },
   { key: 'park', label: '주차브레이크', note: '걸려 있어요. 신호 뒤에 풀어요' },
   { key: 'engine', label: '시동', note: '공회전으로 둬요' },

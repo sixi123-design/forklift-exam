@@ -18,7 +18,7 @@ export function resultHtml(rep: ResultReport, actions = ''): string {
   const m = rep.main;
   const main = m
     ? `<section class="rr-main"><p class="rr-label">제일 고칠 것 · ${esc(m.name)}</p><p class="rr-what">${esc(m.what)}</p>${m.tip ? `<p class="rr-how">${esc(m.tip)}</p>` : ''}${m.lesson ? `<button class="btn rr-go" data-act="lesson" data-id="${esc(m.lesson)}">이 부분 배우기</button>` : ''}</section>`
-    : `<section class="rr-main"><p class="rr-what">실격도 고칠 점도 없었어요</p></section>`;
+    : `<section class="rr-main"><p class="rr-what">${esc(rep.empty)}</p></section>`;
   const others = rep.others.length ? `<details class="rr-others"><summary>그 밖에 고칠 것</summary><ul>${rep.others.map((o) => `<li><b>${esc(o.name)}</b> ${esc(o.what)}</li>`).join('')}</ul></details>` : '';
   return `<div class="rr-l">${stamp}${dq}${head}${sheet}<p class="rr-note">${esc(rep.note)}</p></div><div class="rr-r">${main}${others}${actions}</div>`;
 }
