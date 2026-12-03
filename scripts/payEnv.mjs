@@ -10,6 +10,14 @@ export function missingPay(env) {
   return PAY_KEYS.filter((k) => typeof env[k] !== 'string' || env[k].trim() === '');
 }
 
+/**
+ * 앱 주인이 결제 없이 가상(테스트) 결제로 내보내기로 한 배포인가 (굴착앱처럼, 2026-12-04).
+ * 명령에 --test-pay를 붙여야만 통과 — 실수로 빈 값으로 나가는 일은 그대로 막음
+ */
+export function testPayAllowed(argv = process.argv) {
+  return argv.includes('--test-pay');
+}
+
 /** 배포 빌드(production)가 볼 값 */
 export async function buildEnv(cwd = process.cwd()) {
   const { loadEnv } = await import('vite');
@@ -18,7 +26,9 @@ export async function buildEnv(cwd = process.cwd()) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const miss = missingPay(await buildEnv());
-  if (miss.length) {
+  if (miss.length && testPayAllowed()) {
+    console.warn(`검로드 결제 설정 없음(${miss.join(', ')}): --test-pay라 가상(테스트) 결제로 배포합니다`);
+  } else if (miss.length) {
     console.error(
       `검로드 결제 설정이 비어 있어 배포를 멈춥니다: ${miss.join(', ')}\n` +
         '비어 있으면 공개판이 테스트 결제로 돌아 유료 모드가 공짜로 열립니다.\n' +

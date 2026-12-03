@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
-import { buildEnv, missingPay } from '../scripts/payEnv.mjs';
+import { buildEnv, missingPay, testPayAllowed } from '../scripts/payEnv.mjs';
 
 const ID = 'VITE_GUMROAD_PRODUCT_ID';
 const URL = 'VITE_GUMROAD_URL';
@@ -24,4 +24,8 @@ test('reads .env files the way the production build does', async () => {
     if (saved[0] !== undefined) process.env[ID] = saved[0];
     if (saved[1] !== undefined) process.env[URL] = saved[1];
   }
+});
+test('test payment only with an explicit --test-pay flag', () => {
+  expect(testPayAllowed(['node', 'deploy.mjs'])).toBe(false);
+  expect(testPayAllowed(['node', 'deploy.mjs', '--test-pay'])).toBe(true);
 });

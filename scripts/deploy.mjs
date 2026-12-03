@@ -3,7 +3,7 @@
 import { execSync } from 'node:child_process';
 import { rmSync, writeFileSync } from 'node:fs';
 import { blockReason } from './cleanTree.mjs';
-import { buildEnv, missingPay } from './payEnv.mjs';
+import { buildEnv, missingPay, testPayAllowed } from './payEnv.mjs';
 const why = blockReason();
 if (why) {
   console.error(why);
@@ -11,7 +11,9 @@ if (why) {
 }
 // 직접 불러도 결제 설정이 비면 멈춤 (npm run deploy는 빌드 전에도 검사함)
 const miss = missingPay(await buildEnv());
-if (miss.length) {
+if (miss.length && testPayAllowed()) {
+  console.warn(`검로드 결제 설정 없음(${miss.join(', ')}): --test-pay라 가상(테스트) 결제로 배포합니다`);
+} else if (miss.length) {
   console.error(`검로드 결제 설정이 비어 있어 배포를 멈춥니다: ${miss.join(', ')}`);
   process.exit(1);
 }
