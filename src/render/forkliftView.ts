@@ -51,8 +51,6 @@ const COL = {
   needle: 0xf4f4f4,
 };
 
-/** 포크 날 가운데 좌우 위치 */
-export const FORK_Z = 0.36;
 /** 자유 인상: 이 높이까지는 캐리지만 오른다 */
 const FREE_LIFT = 0.15;
 
@@ -469,7 +467,7 @@ export class ForkliftView {
     for (const side of [-1, 1]) {
       // 포크 간격: 바깥 날(0.42)이 마스트 레일(0.415)보다 살짝 밖 → 운전석에서 레일 옆으로 포크 끝이 보임.
       // 파렛트 구멍(받침목 사이 0.05~0.45) 안에 들어감
-      const z = side * FORK_Z;
+      const z = side * m.forkZ;
       const prof: [number, number][] = [
         [a - t, 0],
         [a + len, 0],
@@ -479,7 +477,7 @@ export class ForkliftView {
         [a, 0.56],
         [a - t, 0.56],
       ];
-      fk.add(COL.black, C(extrudeXY(prof, 0.12, z, 0.004, 1)));
+      fk.add(COL.black, C(extrudeXY(prof, m.forkW, z, 0.004, 1)));
       // 닳은 윗면 (보통 화질 이상)
       if (this.quality > 0) fk.add(COL.steel, C(boxG(len - 0.2, 0.003, 0.1, a + (len - 0.2) / 2 + 0.02, t + 0.0055, z)));
       // 걸쇠

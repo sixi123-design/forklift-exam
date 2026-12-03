@@ -38,6 +38,10 @@ export interface ForkliftSpec {
   mastPivot: { x: number; y: number };
   /** 포크 날 두께 */
   forkT: number;
+  /** 포크 날 가운데 좌우 위치 (차 가운데에서) */
+  forkZ: number;
+  /** 포크 날 폭 */
+  forkW: number;
   /** 최대 인상 높이 (포크 아랫면) */
   liftMax: number;
   /** 전경·후경 한계 (rad) */
@@ -77,6 +81,10 @@ export const FORKLIFT: ForkliftSpec = {
   mastPivot: { x: 0.29, y: 0.33 },
   // [가정] 2.5톤급 포크 단면 100×45mm
   forkT: 0.045,
+  // [가정] 날 가운데 ±0.36: 바깥 날(0.42)이 마스트 레일(0.415)보다 살짝 밖, 파렛트 구멍(0.05~0.45) 안
+  forkZ: 0.36,
+  // [가정] 같은 단면의 폭 0.12m (3D 모델과 같은 값)
+  forkW: 0.12,
   // [가정: 스펙 §6] 표준 2단 마스트 3m
   liftMax: 3.0,
   // [가정: 스펙 §6] 전경 6°, 후경 12°

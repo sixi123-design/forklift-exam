@@ -8,6 +8,7 @@
  * 자세한 값·가정: docs/코스도면.md
  */
 import type { ForkliftSpec } from '../../config/forklift';
+import { DRUM_R, PALLET_DIM } from '../load/props';
 
 export type P = { x: number; z: number };
 /**
@@ -52,10 +53,8 @@ const OPEN = 1.3;
 const FILLET = 0.8;
 /** 후진선: 섬 위끝 높이 (도면 비율로 읽음, 강사 확인) */
 export const BACK_LINE = Math.sqrt(RING_IN ** 2 - LANE ** 2);
-/** 드럼통 200L [가정] */
-const DRUM_R = 0.29;
-/** 파렛트 한 변 [가정, 공개문제에 규격 없음] */
-export const PALLET = 1.1;
+/** 파렛트 한 변 (치수는 sim/load/props) */
+export const PALLET = PALLET_DIM.size;
 /** 출발 원위치에서 포크 길이 중 주차보조선 너머로 나간 몫 (도면 그림 0.8D / 1.3D) */
 const START_TIP_PAST = 0.6;
 /** 곡선·직선을 이 길이 이하 조각으로 */

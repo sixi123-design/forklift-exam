@@ -4,7 +4,7 @@
  * 운전석에서 포크를 맞출 때 구멍 모양이 또렷해야 하므로 나무판·받침목 사이 틈을 실제처럼 띄운다.
  */
 import * as THREE from 'three';
-import { PALLET } from '../sim/course/courseGeo';
+import { DRUM_H, PALLET_DIM, PALLET_H } from '../sim/load/props';
 import { Bag, bevelBox, cylY } from './geo';
 
 const WOOD = 0xc9a070;
@@ -13,17 +13,16 @@ const DRUM = 0x2f5fa8;
 const DRUM_RIB = 0x274f8c;
 const CARGO = 0xb8875a;
 
-/** 파렛트 치수 [가정: 1.1m 정사각, 높이 0.144m] */
-export const PALLET_DIM = { size: PALLET, deck: 0.022, gap: 0.1, bottom: 0.022 };
-export const PALLET_H = PALLET_DIM.deck + PALLET_DIM.gap + PALLET_DIM.bottom;
+// 치수는 판정과 같은 곳(sim/load/props)에서
+export { DRUM_H, PALLET_DIM, PALLET_H };
 
 export function makePallet(seg = 1): THREE.Group {
   const g = new THREE.Group();
   const b = new Bag();
   const S = PALLET_DIM.size;
-  const { deck, gap, bottom } = PALLET_DIM;
+  const { deck, gap, bottom, runnerW } = PALLET_DIM;
   // 받침목 3줄: x 방향(포크 들어가는 방향)으로 길게 → 그 사이가 포크 구멍
-  for (const z of [-S / 2 + 0.05, 0, S / 2 - 0.05]) b.add(WOOD_DARK, bevelBox(S, gap, 0.1, 0, bottom + gap / 2, z, 0.006, seg));
+  for (const z of [-S / 2 + runnerW / 2, 0, S / 2 - runnerW / 2]) b.add(WOOD_DARK, bevelBox(S, gap, runnerW, 0, bottom + gap / 2, z, 0.006, seg));
   // 윗판 7장 (z 방향), 아랫판 3장
   for (let i = 0; i < 7; i++) {
     const x = -S / 2 + 0.065 + (i * (S - 0.13)) / 6;
@@ -38,14 +37,13 @@ export function makePallet(seg = 1): THREE.Group {
 export function makeDrum(r: number, seg = 18): THREE.Group {
   const g = new THREE.Group();
   const b = new Bag();
-  const h = 0.88;
+  const h = DRUM_H;
   b.add(DRUM, cylY(r, h, 0, h / 2, 0, seg));
   for (const y of [h / 3, (2 * h) / 3]) b.add(DRUM_RIB, cylY(r + 0.012, 0.03, 0, y, 0, seg));
   b.add(DRUM_RIB, cylY(r + 0.006, 0.025, 0, h - 0.012, 0, seg), cylY(r + 0.006, 0.025, 0, 0.012, 0, seg));
   b.build(g);
   return g;
 }
-export const DRUM_H = 0.88;
 
 /** 화물 30kg [도면]: 묶은 상자 하나 [가정: 0.45 × 0.35 × 0.45m] */
 export function makeCargo(): THREE.Group {
