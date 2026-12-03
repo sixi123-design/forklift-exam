@@ -533,3 +533,71 @@ test('carried pallet drawn at full back tilt: deck underside lies on the fork to
     expect(Math.abs(y - lineY)).toBeLessThan(0.005);
   }
 });
+
+/** 실은 파렛트를 표준 파렛트 위에 (가운데에서 fwd 반대로 off만큼) 내려놓고 포크를 땅 높이까지 더 내림 */
+function placedOnStdOverLowered(r: Rig, off = 0.03) {
+  carryFromDrum(r);
+  const mv = r.sim.moving;
+  const sp = r.sim.std.pose;
+  {
+    const prev = { x: r.v.frontAxle.x, z: r.v.frontAxle.z, heading: r.v.heading, speed: 0 };
+    r.v.heading = sp.heading;
+    r.sim.step(DT, r.v, r.mast, prev);
+  }
+  {
+    const prev = { x: r.v.frontAxle.x, z: r.v.frontAxle.z, heading: r.v.heading, speed: 0 };
+    const b = m.a + mv.gap + S / 2 - off;
+    r.v.frontAxle = { x: sp.x - Math.cos(sp.heading) * b, z: sp.z - Math.sin(sp.heading) * b };
+    r.sim.step(DT, r.v, r.mast, prev);
+  }
+  while (mv.state === 'forks') r.raise(-0.005);
+  expect(mv.support).toBe('std');
+  r.raise(-r.mast.lift);
+}
+
+test('forks inside a pallet set on std: creeping forward does not push std (P3 carry-over)', () => {
+  // [5차 2026-12-04] 3차 최종 검토에서 넘긴 것: 위 파렛트에 꽂힌 포크를 너무 내린 채 앞으로 가도 표준 파렛트와는 닿지 않음 (위 파렛트 아랫판이 막음)
+  const r = new Rig();
+  placedOnStdOverLowered(r);
+  const s0 = { x: r.sim.std.pose.x, z: r.sim.std.pose.z };
+  const n0 = r.sim.events.length;
+  r.drive(0.02);
+  const ev = r.sim.events.slice(n0);
+  expect(ev.filter((e) => e.t === 'pushed' && e.who === 'std')).toEqual([]);
+  expect(r.sim.std.pose.x).toBeCloseTo(s0.x, 9);
+  expect(r.sim.std.pose.z).toBeCloseTo(s0.z, 9);
+});
+
+test('carried pallet lowered onto the drum rim (center off the drum) falls, drum not toppled (P3 carry-over)', () => {
+  // [5차 2026-12-04] 가운데가 드럼 반지름 밖인 채 위에서 내리면 테두리에 걸쳤다가 기울어 떨어짐 (드럼 옆을 들이받은 게 아님)
+  const r = new Rig();
+  carryFromDrum(r);
+  r.drive(-1.5);
+  r.step(0, 0.4);
+  r.raise(0.1);
+  r.drive(1.5);
+  const mv = r.sim.moving;
+  expect(mv.state).toBe('forks');
+  expect(mv.pose.y).toBeGreaterThan(DRUM_H);
+  expect(Math.hypot(mv.pose.x - r.c.drum.c.x, mv.pose.z - r.c.drum.c.z)).toBeGreaterThan(DRUM_R);
+  while (mv.state === 'forks') r.raise(-0.005);
+  expect(r.of('fall').length).toBe(1);
+  expect(r.of('drumTopple').length).toBe(0);
+  expect(r.of('drumTouch').length).toBe(0);
+  expect(r.sim.drum.toppled).toBe(false);
+});
+
+test('forkOnGround: forks on ground (not inside a resting pallet)', () => {
+  const r = new Rig();
+  r.alignTo({ x: r.c.drum.c.x - 6, z: r.c.drum.c.z }, 0);
+  r.setLift(0);
+  r.step();
+  expect(r.sim.forkOnGround).toBe(true);
+  r.raise(0.1);
+  expect(r.sim.forkOnGround).toBe(false);
+  // 표준 파렛트 위 파렛트 속에서 너무 내린 포크는 땅이 아님
+  const q = new Rig();
+  placedOnStdOverLowered(q);
+  expect(q.mast.geom.lowY).toBeLessThan(0.005);
+  expect(q.sim.forkOnGround).toBe(false);
+});

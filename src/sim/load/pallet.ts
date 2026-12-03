@@ -151,7 +151,8 @@ export class Pallet {
       // 막힘: 구멍에 못 들어가는데 더 들이밀면 그만큼 민다 (포크는 파렛트를 통과하지 않음).
       // 이미 구멍에 들어온 포크는 막힘이 아니다 (빠르게 올리거나 기울여 잠깐 천장·바닥을 넘어도 얹힘·백레스트가 맡음)
       const push = tf.depth - Math.max(prev, 0);
-      if (!this.inserted && !fits && push > 0 && this.meetsY(tf, f)) {
+      // [5차 2026-12-04] 막힘 밀기에도 부동소수 잡음 문턱 (백레스트 밀림과 같은 PUSH_EPS)
+      if (!this.inserted && !fits && push > PUSH_EPS && this.meetsY(tf, f)) {
         this.shove(fx, fz, push);
         ev.push({ t: 'pushed', who: this.id, dist: push });
         tf = toFork(this.pose, f);
@@ -188,6 +189,8 @@ export class Pallet {
     } else if (this.state === 'forks') {
       // 내려놓음
       this.pose.y = sup.top;
+      // 받침이 발자국으로 드럼을 알려 주면(단위 테스트) 가운데가 반지름 밖일 때 떨어짐.
+      // LoadSim은 실린 파렛트에 가운데가 반지름 안일 때만 드럼을 알려 주고, 테두리에 걸친 내려놓기는 LoadSim.offRim이 먼저 떨어뜨림 [5차 2026-12-04]
       if (sup.kind === 'drum' && sup.c && Math.hypot(this.pose.x - sup.c.x, this.pose.z - sup.c.z) > DRUM_R) {
         ev.push(this.drop());
         return ev;

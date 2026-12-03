@@ -98,8 +98,10 @@ export class LoadSim {
 
     // 1. 옮길 파렛트: 실렸으면 따라가기 → 미끄러짐, 아니면 가까울 때만
     if (mv.state === 'forks') {
+      const y0 = mv.pose.y;
       ev.push(...mv.step(f, moved, this.supportFor(mv)));
       ev.push(...mv.slide(dt, (v.speed - prev.speed) / dt, mast.tilt));
+      ev.push(...this.offRim(mv, y0));
       this.checked++;
     } else if (mv.state === 'rest' && near(mv.pose)) {
       ev.push(...mv.step(f, moved, this.supportFor(mv)));
@@ -108,6 +110,9 @@ export class LoadSim {
     }
 
     // 2. 표준 파렛트: 실린 파렛트가 표준 파렛트 윗면보다 낮으면 fwd 방향 겹친 만큼 밀고, 포크 날과도 본다
+    // [5차 2026-12-04] 표준 파렛트 위에 놓인 파렛트에 포크가 꽂혀 있으면 포크는 위 파렛트 아랫판에 막혀 표준 파렛트에 안 닿음
+    // (너무 내린 채 앞으로 가도 표준 파렛트가 밀리지 않음. 3차 최종 검토에서 넘긴 것)
+    const shielded = mv.state === 'rest' && mv.support === 'std' && mv.forksIn();
     if (std.state !== 'fallen' && near(std.pose)) {
       const s0 = { x: std.pose.x, z: std.pose.z };
       if (mv.state === 'forks' && mv.pose.y < std.pose.y + PALLET_H) {
@@ -115,7 +120,7 @@ export class LoadSim {
         const adv = (mv.pose.x - mv0.x) * fwd.x + (mv.pose.z - mv0.z) * fwd.z;
         ev.push(...this.pushStd(fwd, axle, adv));
       }
-      ev.push(...std.step(f, moved, this.supportFor(std)));
+      if (!shielded) ev.push(...std.step(f, moved, this.supportFor(std)));
       ev.push(...this.offDrum(std));
       this.checked++;
       // [아스트라 2026-12-03] 표준 파렛트가 밀리면 그 위에 놓인 파렛트도 같이 (받침이 빠져 공중에 남지 않게)
@@ -205,6 +210,26 @@ export class LoadSim {
       }
       return { top: 0, kind: 'ground' };
     };
+  }
+
+  /** 지금 포크가 땅에 닿아 있나 (놓인 파렛트 구멍 속 아랫판에 얹힌 것은 아님). 판정이 매 스텝 읽음 */
+  get forkOnGround(): boolean {
+    return this.forkLow === true;
+  }
+
+  /**
+   * [5차 2026-12-04] 실린 파렛트를 가운데가 드럼 반지름 밖인 채 위에서 내리면 테두리에 걸쳤다가 기울어 떨어짐.
+   * 지난 스텝에 드럼 윗면 이상이었고 이번에 아래로 내려왔는데 (drumPen과 같은 경계 DRUM_H) 발자국이 드럼 원과 겹치면 fall (옆을 들이받은 drumTouch·drumTopple이 아님)
+   */
+  private offRim(p: Pallet, y0: number): LoadEvent[] {
+    const d = this.drum;
+    if (p.state !== 'forks' || d.toppled || y0 < DRUM_H || p.pose.y >= DRUM_H) return [];
+    const ph = p.pose.heading;
+    const px = d.c.x - p.pose.x;
+    const pz = d.c.z - p.pose.z;
+    const cu = px * Math.cos(ph) + pz * Math.sin(ph);
+    const cw = px * Math.sin(ph) - pz * Math.cos(ph);
+    return rectCircle(cu, cw, -H, H, -H, H, d.r) ? p.fall() : [];
   }
 
   /** 드럼 위에 놓인 채 밀려 중심이 드럼 반지름 밖으로 나가면 떨어짐 */

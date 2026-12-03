@@ -327,3 +327,13 @@ test('fork passing under a pallet on the drum does not push it', () => {
   expect(p.pose).toEqual(onDrum());
   expect(r.of('pushed').length).toBe(0);
 });
+
+test('blocked shove below PUSH_EPS leaves no pushed event (P3 carry-over)', () => {
+  // [5차 2026-12-04] 막힘 밀기에도 부동소수 잡음 문턱
+  const p = new Pallet('moving', onDrum(), 'drum');
+  const r = new Rig(p, 0.05, DRUM_H + PALLET_DIM.bottom + PALLET_DIM.gap - 0.01);
+  r.drive(0.05);
+  const n = r.of('pushed').length;
+  r.step(5e-7);
+  expect(r.of('pushed').length).toBe(n);
+});
