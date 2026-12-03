@@ -313,3 +313,14 @@ test('slides off the tips -> fall once', () => {
   // 떨어진 뒤엔 더 나지 않음
   expect(p.slide(1 / 60, -3.5, -6 * deg)).toEqual([]);
 });
+
+test('fork passing under a pallet on the drum does not push it', () => {
+  const p = new Pallet('moving', onDrum(), 'drum');
+  // 포크가 드럼 몸통 높이 (파렛트 바닥보다 아래), 날은 받침목 쪽으로 어긋남
+  const r = new Rig(p, 0.05, 0.3);
+  r.axle.z += m.forkZ;
+  r.drive(0.4);
+  expect(r.depth()).toBeGreaterThan(0.3);
+  expect(p.pose).toEqual(onDrum());
+  expect(r.of('pushed').length).toBe(0);
+});

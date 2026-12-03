@@ -1,0 +1,239 @@
+import { expect, test } from 'vitest';
+import { FORKLIFT } from '../src/config/forklift';
+import { buildCourse } from '../src/sim/course/courseGeo';
+import { DRUM_H, DRUM_R, PALLET_DIM, PALLET_H } from '../src/sim/load/props';
+import { toFork, type LoadEvent } from '../src/sim/load/pallet';
+import { GATE, LoadSim } from '../src/sim/load/loadSim';
+import { Mast } from '../src/sim/mast';
+import { LOADED_BRAKE, Vehicle } from '../src/sim/vehicle';
+
+const m = FORKLIFT;
+const DT = 1 / 60;
+const S = PALLET_DIM.size;
+const TIP = m.a + m.forkLen;
+/** 구멍 높이 가운데에 포크 아랫면 (틸트 0이면 리프트 = 아랫면) */
+const holeMid = (y: number) => y + PALLET_DIM.bottom + (PALLET_DIM.gap - m.forkT) / 2;
+
+/** 차·마스트를 직접 옮기며 LoadSim을 돌림 (속도 0 → 미끄러짐 없음) */
+class Rig {
+  c = buildCourse(m);
+  sim = new LoadSim(this.c, m);
+  v = new Vehicle(m, this.c.startPose);
+  mast = new Mast(m);
+  constructor() {
+    this.mast.tilt = 0;
+    this.mast.lift = 0;
+  }
+  ctx() {
+    return { m, axle: this.v.frontAxle, heading: this.v.heading, g: this.mast.geom, tilt: this.mast.tilt };
+  }
+  /** 포크 끝이 (x, z) 물체 앞면 tipGap 앞, heading 방향으로 정렬 */
+  alignTo(p: { x: number; z: number }, heading: number, tipGap = 0.05, side = 0) {
+    const f = { x: Math.cos(heading), z: Math.sin(heading) };
+    const l = { x: Math.sin(heading), z: -Math.cos(heading) };
+    const back = S / 2 + tipGap + TIP;
+    this.v.frontAxle = { x: p.x - f.x * back + l.x * side, z: p.z - f.z * back + l.z * side };
+    this.v.heading = heading;
+  }
+  setLift(h: number) {
+    this.mast.lift = h;
+  }
+  step(dx = 0, dz = 0) {
+    const prev = { x: this.v.frontAxle.x, z: this.v.frontAxle.z, heading: this.v.heading, speed: this.v.speed };
+    this.v.frontAxle = { x: prev.x + dx, z: prev.z + dz };
+    this.sim.step(DT, this.v, this.mast, prev);
+  }
+  /** 차 앞 방향으로 dist (1cm씩) */
+  drive(dist: number) {
+    const n = Math.max(1, Math.round(Math.abs(dist) / 0.01));
+    const f = this.v.fwd;
+    for (let i = 0; i < n; i++) this.step((f.x * dist) / n, (f.z * dist) / n);
+  }
+  raise(dy: number) {
+    const n = Math.max(1, Math.round(Math.abs(dy) / 0.005));
+    for (let i = 0; i < n; i++) {
+      this.mast.lift = this.mast.lift + dy / n;
+      this.step();
+    }
+  }
+  of<T extends LoadEvent['t']>(t: T) {
+    return this.sim.events.filter((e) => e.t === t) as Extract<LoadEvent, { t: T }>[];
+  }
+}
+
+test('initial layout: moving pallet on drum, std on ground', () => {
+  const r = new Rig();
+  expect(GATE).toBe(2);
+  expect(r.sim.moving.pose).toEqual({ x: r.c.drum.c.x, z: r.c.drum.c.z, heading: 0, y: DRUM_H });
+  expect(r.sim.moving.support).toBe('drum');
+  expect(r.sim.std.pose).toEqual({ x: r.c.stdPallet.c.x, z: r.c.stdPallet.c.z, heading: r.c.stdPallet.heading, y: 0 });
+  expect(r.sim.std.support).toBe('ground');
+});
+
+test('gate skips far objects', () => {
+  const r = new Rig();
+  const mast = new Mast(m); // 출발 그대로 (포크 땅에)
+  const v = new Vehicle(m, r.c.startPose);
+  const prev = { x: v.frontAxle.x, z: v.frontAxle.z, heading: v.heading, speed: 0 };
+  r.sim.step(DT, v, mast, prev);
+  expect(r.sim.checked).toBe(0);
+  // 대조: 드럼 앞이면 계산함 (파렛트 + 드럼)
+  r.alignTo(r.c.drum.c, 0);
+  r.setLift(holeMid(DRUM_H));
+  r.step();
+  expect(r.sim.checked).toBe(2);
+});
+
+test('full pickup sequence from drum', () => {
+  const r = new Rig();
+  r.alignTo(r.c.drum.c, 0);
+  r.setLift(holeMid(DRUM_H));
+  r.drive(0.05 + m.forkLen - 0.02);
+  expect(r.sim.moving.state).toBe('rest');
+  r.raise(0.1);
+  expect(r.sim.moving.state).toBe('forks');
+  r.drive(-1.5);
+  const ups = r.of('pickup');
+  expect(ups.length).toBe(1);
+  expect(ups[0].shortfall).toBeCloseTo(0.02, 6);
+  expect(r.sim.moving.state).toBe('forks');
+  expect(r.sim.moving.pose.x - r.c.drum.c.x).toBeCloseTo(-1.5, 6);
+  expect(r.of('drumTouch').length).toBe(0);
+  expect(r.sim.drum.active).toBe(false);
+  expect(r.sim.drum.lean).toBe(0);
+  // 렌더용 자세 = sim 자세
+  const pose = r.sim.carriedPose(r.v.frontAxle, r.v.heading, r.mast.lift, r.mast.tilt)!;
+  expect(pose.x).toBeCloseTo(r.sim.moving.pose.x, 9);
+  expect(pose.z).toBeCloseTo(r.sim.moving.pose.z, 9);
+  expect(pose.heading).toBeCloseTo(r.sim.moving.pose.heading, 9);
+  expect(pose.y).toBeCloseTo(r.sim.moving.pose.y, 9);
+});
+
+test('pushed off drum falls', () => {
+  const r = new Rig();
+  r.alignTo(r.c.drum.c, 0);
+  // 윗판 높이 (구멍 천장보다 위): 포크 날이 드럼통 위라 드럼은 안 닿음
+  r.setLift(DRUM_H + PALLET_DIM.bottom + PALLET_DIM.gap - 0.01);
+  r.drive(0.05 + 0.6);
+  expect(r.of('pushed').length).toBeGreaterThan(0);
+  expect(r.of('fall').length).toBe(1);
+  expect(r.sim.moving.state).toBe('fallen');
+  expect(r.of('drumTouch').length).toBe(0);
+  // 떨어진 뒤 더 밀어도 fall은 한 번
+  r.drive(0.2);
+  expect(r.of('fall').length).toBe(1);
+});
+
+test('fork hits drum body -> drumTouch', () => {
+  const r = new Rig();
+  // 두 날이 드럼통을 끼고 지나가지 않게 한쪽 날을 드럼 가운데 쪽으로
+  r.alignTo(r.c.drum.c, 0, 0.05, m.forkZ);
+  r.setLift(0.3);
+  r.drive(0.05 + S / 2 - DRUM_R + 0.03);
+  expect(r.of('drumTouch').length).toBe(1);
+  expect(r.of('drumTopple').length).toBe(0);
+  expect(r.sim.drum.active).toBe(true);
+  expect(r.sim.moving.state).toBe('rest');
+  // 물러나면 흔들림이 잦아들고 끝
+  r.drive(-0.5);
+  for (let i = 0; i < 4 * 60; i++) r.step();
+  expect(r.sim.drum.active).toBe(false);
+  expect(r.sim.drum.lean).toBe(0);
+  expect(r.of('drumTouch').length).toBe(1);
+});
+
+test('fork deep into drum topples it and the pallet on top falls', () => {
+  const r = new Rig();
+  r.alignTo(r.c.drum.c, 0, 0.05, m.forkZ);
+  r.setLift(0.3);
+  r.drive(0.05 + S / 2 - DRUM_R + 0.12);
+  expect(r.of('drumTopple').length).toBe(1);
+  expect(r.sim.drum.toppled).toBe(true);
+  expect(r.of('fall').length).toBe(1);
+  expect(r.sim.moving.state).toBe('fallen');
+});
+
+test('backrest hits drum when forks straddle it', () => {
+  const r = new Rig();
+  r.alignTo(r.c.drum.c, 0);
+  r.setLift(0.3);
+  // 두 날 사이로 드럼이 들어오고 백레스트가 닿음
+  r.drive(0.05 + S / 2 - DRUM_R + m.forkLen + 0.02);
+  expect(r.of('drumTouch').length).toBe(1);
+});
+
+test('loaded sets brakeScale', () => {
+  const r = new Rig();
+  expect(r.v.brakeScale).toBe(1);
+  r.alignTo(r.c.drum.c, 0);
+  r.setLift(holeMid(DRUM_H));
+  r.drive(0.05 + m.forkLen - 0.02);
+  r.raise(0.1);
+  expect(r.v.brakeScale).toBe(LOADED_BRAKE);
+  // 제자리에 다시 내려놓음
+  while (r.sim.moving.state === 'forks') r.raise(-0.005);
+  expect(r.sim.moving.state).toBe('rest');
+  expect(r.sim.moving.support).toBe('drum');
+  expect(r.v.brakeScale).toBe(1);
+  // 빼면 place (드럼 중심 기준)
+  r.raise(-0.03);
+  r.drive(-1.3);
+  const pl = r.of('place');
+  expect(pl.length).toBe(1);
+  expect(pl[0].on).toBe('drum');
+  expect(Math.hypot(pl[0].dx, pl[0].dz)).toBeLessThan(0.01);
+});
+
+test('carried pallet lowered to ground: palletGround once', () => {
+  const r = new Rig();
+  r.alignTo(r.c.drum.c, 0);
+  r.setLift(holeMid(DRUM_H));
+  r.drive(0.05 + m.forkLen - 0.02);
+  r.raise(0.1);
+  r.drive(-1.5);
+  while (r.sim.moving.state === 'forks') r.raise(-0.01);
+  expect(r.sim.moving.support).toBe('ground');
+  expect(r.sim.moving.pose.y).toBe(0);
+  expect(r.of('palletGround').length).toBe(1);
+  expect(r.of('forkGround').length).toBe(0);
+  // 포크를 더 내려 땅에 닿으면 forkGround 한 번
+  r.raise(-0.2);
+  expect(r.of('forkGround').length).toBe(1);
+  r.raise(-0.1);
+  expect(r.of('forkGround').length).toBe(1);
+});
+
+test('low carried pallet pushes std pallet ahead', () => {
+  const r = new Rig();
+  r.alignTo(r.c.drum.c, 0);
+  r.setLift(holeMid(DRUM_H));
+  r.drive(0.05 + m.forkLen - 0.02);
+  r.raise(0.1);
+  expect(r.sim.moving.state).toBe('forks');
+  // 차째로 표준 파렛트 앞으로 옮김 (실린 파렛트는 따라옴)
+  const sp = r.c.stdPallet;
+  const prev = { x: r.v.frontAxle.x, z: r.v.frontAxle.z, heading: r.v.heading, speed: 0 };
+  const back = S / 2 + 0.3 + TIP;
+  r.v.frontAxle = { x: sp.c.x, z: sp.c.z + back };
+  r.v.heading = sp.heading;
+  r.sim.step(DT, r.v, r.mast, prev);
+  expect(r.sim.moving.state).toBe('forks');
+  // 실린 파렛트 바닥을 표준 파렛트 윗면보다 낮게
+  r.raise(-(r.sim.moving.pose.y - 0.05));
+  expect(r.sim.moving.pose.y).toBeLessThan(PALLET_H);
+  expect(r.sim.moving.state).toBe('forks');
+  const z0 = r.sim.std.pose.z;
+  r.drive(0.6);
+  const pushed = r.of('pushed').filter((e) => e.who === 'std');
+  expect(pushed.length).toBeGreaterThan(0);
+  // 실린 앞면은 포크 끝보다 (gap + S − forkLen) 앞 → 표준 파렛트까지 남은 틈만큼 덜 밀림
+  const clear = 0.3 - (r.sim.moving.gap + S - m.forkLen);
+  expect(z0 - r.sim.std.pose.z).toBeCloseTo(0.6 - clear, 6);
+  expect(pushed.reduce((s, e) => s + e.dist, 0)).toBeCloseTo(0.6 - clear, 6);
+  // 겹치지 않음: 실린 앞면 ≤ 표준 뒷면 (fwd 방향)
+  const f = r.v.fwd;
+  const um = (r.sim.moving.pose.x - r.v.frontAxle.x) * f.x + (r.sim.moving.pose.z - r.v.frontAxle.z) * f.z;
+  const us = (r.sim.std.pose.x - r.v.frontAxle.x) * f.x + (r.sim.std.pose.z - r.v.frontAxle.z) * f.z;
+  expect(us - um).toBeGreaterThanOrEqual(S - 1e-9);
+  expect(toFork(r.sim.std.pose, r.ctx()).depth).toBeLessThanOrEqual(0);
+});

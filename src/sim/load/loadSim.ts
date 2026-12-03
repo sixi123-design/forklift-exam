@@ -1,0 +1,242 @@
+/**
+ * 짐 시뮬: 옮길 파렛트(드럼 위)·표준 파렛트·드럼통을 차·마스트에 맞춰 한 스텝씩. 사건은 events에 모은다.
+ *
+ * 가볍게 (앱 주인 2026-12-03): 매 스텝 상자끼리 겹침을 재지 않는다.
+ * 포크 끝과 물체 중심 거리 제곱이 GATE² 이하일 때만 접촉을 계산한다. 실은 파렛트는 따라가기·미끄러짐만.
+ * 좌표: 월드 fwd = (cos h, sin h), left = (sin h, −cos h). 포크 기준 u 앞, w 왼쪽.
+ */
+import type { ForkliftSpec } from '../../config/forklift';
+import type { Course, P } from '../course/courseGeo';
+import { forkGeom, type Mast } from '../mast';
+import { LOADED_BRAKE, type Vehicle } from '../vehicle';
+import { Drum } from './drum';
+import { forkBottomAt, Pallet, toFork, type ForkCtx, type LoadEvent, type PalletPose, type SupportHit } from './pallet';
+import { DRUM_H, DRUM_R, PALLET_DIM, PALLET_H } from './props';
+
+/** 접촉을 계산하는 거리 (m): 포크 끝 ~ 물체 중심 [가정] 포크 1.07m + 파렛트 반 변보다 넉넉히 */
+export const GATE = 2;
+const GATE2 = GATE * GATE;
+/** 백레스트(포크 날 안쪽 면) 두께 (m) [가정]: 두 날 사이로 드럼통이 들어오면 여기에 닿음 */
+const BACKREST_T = 0.05;
+/** 포크가 땅에 닿음 (m), Mast.onGround와 같은 값 */
+const FORK_GROUND = 0.005;
+const S = PALLET_DIM.size;
+const H = S / 2;
+const CEIL = PALLET_DIM.bottom + PALLET_DIM.gap;
+
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
+
+interface Pen {
+  pen: number;
+  /** 원을 미는 방향 (사각형 로컬) */
+  nu: number;
+  nw: number;
+  /** 사각형에서 원에 가장 가까운 점의 u */
+  qu: number;
+}
+
+/** 사각형 [u0,u1]×[w0,w1]과 원(가운데 cu,cw, 반지름 r)의 2D 파고든 깊이 (로컬 좌표). 안 닿으면 null */
+function rectCircle(cu: number, cw: number, u0: number, u1: number, w0: number, w1: number, r: number): Pen | null {
+  const qu = clamp(cu, u0, u1);
+  const qw = clamp(cw, w0, w1);
+  const du = cu - qu;
+  const dw = cw - qw;
+  const d = Math.hypot(du, dw);
+  if (d >= r) return null;
+  if (d > 1e-9) return { pen: r - d, nu: du / d, nw: dw / d, qu };
+  // 원 가운데가 사각형 안: 앞(+u)으로 밀린 것으로
+  return { pen: r + Math.min(cu - u0, u1 - cu, cw - w0, w1 - cw), nu: 1, nw: 0, qu };
+}
+
+/** 정사각형(한 변 S, 방향 h)을 방향 d(단위)로 투영한 반 길이 */
+const halfAlong = (h: number, d: P) => H * (Math.abs(Math.cos(h) * d.x + Math.sin(h) * d.z) + Math.abs(Math.sin(h) * d.x - Math.cos(h) * d.z));
+
+export class LoadSim {
+  readonly moving: Pallet;
+  readonly std: Pallet;
+  readonly drum: Drum;
+  /** 판 전체 기록 (4단계가 읽음) */
+  readonly events: LoadEvent[] = [];
+  /** 테스트용: 이번 스텝에 접촉 계산을 한 물체 수 */
+  checked = 0;
+  /** 지난 스텝 포크가 땅에 닿아 있었나 (null = 아직 모름: 출발 때 땅에 놓인 포크는 사건 아님) */
+  private forkLow: boolean | null = null;
+  private readonly stdC: P;
+  /** 마지막 step의 포크 (carriedPose가 좌우 어긋남·방향 차를 읽기 위해) */
+  private lastCtx: ForkCtx | null = null;
+  private readonly stdH: number;
+
+  constructor(
+    c: Course,
+    private readonly m: ForkliftSpec,
+  ) {
+    this.drum = new Drum({ ...c.drum.c }, c.drum.r);
+    // 드럼 위 파렛트는 heading 0 (courseView와 같음)
+    this.moving = new Pallet('moving', { x: c.drum.c.x, z: c.drum.c.z, heading: 0, y: DRUM_H }, 'drum');
+    this.std = new Pallet('std', { x: c.stdPallet.c.x, z: c.stdPallet.c.z, heading: c.stdPallet.heading, y: 0 }, 'ground');
+    this.stdC = { ...c.stdPallet.c };
+    this.stdH = c.stdPallet.heading;
+  }
+
+  step(dt: number, v: Vehicle, mast: Mast, prev: { x: number; z: number; heading: number; speed: number }): void {
+    this.checked = 0;
+    const ev: LoadEvent[] = [];
+    const m = this.m;
+    const axle = v.frontAxle;
+    const h = v.heading;
+    const fwd = { x: Math.cos(h), z: Math.sin(h) };
+    const g = mast.geom;
+    const f: ForkCtx = { m, axle: { ...axle }, heading: h, g, tilt: mast.tilt };
+    this.lastCtx = f;
+    const moved = { dx: axle.x - prev.x, dz: axle.z - prev.z, dh: wrap(h - prev.heading) };
+    const tip = { x: axle.x + fwd.x * (m.a + m.forkLen), z: axle.z + fwd.z * (m.a + m.forkLen) };
+    const near = (p: P) => (p.x - tip.x) ** 2 + (p.z - tip.z) ** 2 <= GATE2;
+    const mv = this.moving;
+    const std = this.std;
+    const wasCarried = mv.state === 'forks';
+
+    // 1. 옮길 파렛트: 실렸으면 따라가기 → 미끄러짐, 아니면 가까울 때만
+    if (mv.state === 'forks') {
+      ev.push(...mv.step(f, moved, this.supportFor(mv)));
+      ev.push(...mv.slide(dt, (v.speed - prev.speed) / dt, mast.tilt));
+      this.checked++;
+    } else if (mv.state === 'rest' && near(mv.pose)) {
+      ev.push(...mv.step(f, moved, this.supportFor(mv)));
+      ev.push(...this.offDrum(mv));
+      this.checked++;
+    }
+
+    // 2. 표준 파렛트: 실린 파렛트가 표준 파렛트 윗면보다 낮으면 fwd 방향 겹친 만큼 밀고, 포크 날과도 본다
+    if (std.state !== 'fallen' && near(std.pose)) {
+      if (mv.state === 'forks' && mv.pose.y < std.pose.y + PALLET_H) ev.push(...this.pushStd(fwd, axle));
+      ev.push(...std.step(f, moved, this.supportFor(std)));
+      ev.push(...this.offDrum(std));
+      this.checked++;
+    }
+
+    // 3. 드럼통: 포크 날·백레스트·실린 파렛트가 드럼 높이 아래로 원기둥에 파고든 깊이 (위에 놓인 파렛트는 받침이라 접촉 아님)
+    const drum = this.drum;
+    if (!drum.toppled && near(drum.c)) {
+      this.checked++;
+      const hit = this.drumPen(f, fwd);
+      ev.push(...drum.hit(hit.pen, hit.along));
+      if (drum.toppled) for (const p of [mv, std]) if (p.state === 'rest' && p.support === 'drum') ev.push(...p.fall());
+    }
+    if (drum.active) drum.step(dt);
+
+    // 4. 땅에 닿음
+    const low = g.lowY <= FORK_GROUND;
+    if (low && this.forkLow === false) ev.push({ t: 'forkGround' });
+    this.forkLow = low;
+    if (wasCarried && mv.state === 'rest' && mv.pose.y <= 0) ev.push({ t: 'palletGround' });
+
+    v.brakeScale = mv.state === 'forks' ? LOADED_BRAKE : 1;
+    this.events.push(...ev);
+  }
+
+  /** 렌더용: 보간한 차·마스트 값으로 실린 파렛트 자세 (Pallet.step과 같은 식) */
+  carriedPose(axle: P, heading: number, lift: number, tilt: number): PalletPose | null {
+    const mv = this.moving;
+    if (mv.state !== 'forks') return null;
+    const m = this.m;
+    // 실린 동안 좌우 어긋남·방향 차는 그대로 (차와 같이 움직임). 지난 sim 자세에서 읽음
+    const last = this.lastCtx;
+    if (!last) return null;
+    const rel = toFork(mv.pose, last);
+    const fx = Math.cos(heading);
+    const fz = Math.sin(heading);
+    const uc = m.a + mv.gap + H;
+    const g = forkGeom(m, lift, tilt);
+    const u0 = Math.max(m.a + mv.gap, m.a);
+    const u1 = Math.min(m.a + m.forkLen, m.a + mv.gap + S);
+    const top = Math.max(forkBottomAt(g, m, u0), forkBottomAt(g, m, u1)) + m.forkT;
+    return {
+      x: axle.x + fx * uc + fz * rel.w,
+      z: axle.z + fz * uc - fx * rel.w,
+      heading: wrap(heading + rel.yaw),
+      y: top - CEIL,
+    };
+  }
+
+  /**
+   * 받침 조회 (자기 자신은 뺌). 우선순위: 드럼 → 표준 파렛트 → 땅.
+   * 드럼은 파렛트 발자국이 드럼 윗면에 걸쳐 있으면 드럼 (중심이 반지름 밖이면 Pallet이 떨어뜨림).
+   */
+  private supportFor(self: Pallet): (x: number, z: number) => SupportHit {
+    return (x, z) => {
+      const d = this.drum;
+      if (!d.toppled && Math.hypot(x - d.c.x, z - d.c.z) < DRUM_R + H) return { top: DRUM_H, kind: 'drum', c: d.c, heading: 0 };
+      const s = this.std;
+      if (self !== s && s.state === 'rest') {
+        const dx = x - s.pose.x;
+        const dz = z - s.pose.z;
+        const c = Math.cos(s.pose.heading);
+        const sn = Math.sin(s.pose.heading);
+        if (Math.abs(dx * c + dz * sn) < H && Math.abs(dx * sn - dz * c) < H)
+          return { top: s.pose.y + PALLET_H, kind: 'std', c: this.stdC, heading: this.stdH };
+      }
+      return { top: 0, kind: 'ground' };
+    };
+  }
+
+  /** 드럼 위에 놓인 채 밀려 중심이 드럼 반지름 밖으로 나가면 떨어짐 */
+  private offDrum(p: Pallet): LoadEvent[] {
+    if (p.state !== 'rest' || p.support !== 'drum') return [];
+    const d = this.drum;
+    return Math.hypot(p.pose.x - d.c.x, p.pose.z - d.c.z) > DRUM_R ? p.fall() : [];
+  }
+
+  /** 실린 파렛트가 표준 파렛트에 fwd 방향으로 파고든 만큼 표준 파렛트를 민다 (뒤에서 부딪칠 때만) */
+  private pushStd(fwd: P, axle: P): LoadEvent[] {
+    const a = this.moving.pose;
+    const b = this.std.pose;
+    const left = { x: fwd.z, z: -fwd.x };
+    const along = (p: PalletPose) => (p.x - axle.x) * fwd.x + (p.z - axle.z) * fwd.z;
+    const side = (p: PalletPose) => (p.x - axle.x) * left.x + (p.z - axle.z) * left.z;
+    const ua = along(a);
+    const ub = along(b);
+    if (ua >= ub) return [];
+    const lat = halfAlong(a.heading, left) + halfAlong(b.heading, left) - Math.abs(side(a) - side(b));
+    if (lat <= 0) return [];
+    const pen = ua + halfAlong(a.heading, fwd) - (ub - halfAlong(b.heading, fwd));
+    if (pen <= 0) return [];
+    b.x += fwd.x * pen;
+    b.z += fwd.z * pen;
+    return [{ t: 'pushed', who: 'std', dist: pen }];
+  }
+
+  /** 드럼통에 파고든 깊이 (가장 깊은 것)와 민 방향 */
+  private drumPen(f: ForkCtx, fwd: P): { pen: number; along: P } {
+    const { m, g, axle } = f;
+    const d = this.drum;
+    const left = { x: fwd.z, z: -fwd.x };
+    const rx = d.c.x - axle.x;
+    const rz = d.c.z - axle.z;
+    const cu = rx * fwd.x + rz * fwd.z;
+    const cw = rx * left.x + rz * left.z;
+    let best = { pen: 0, along: { ...fwd } };
+    const take = (p: Pen | null, ax: P, aw: P) => {
+      if (p && p.pen > best.pen) best = { pen: p.pen, along: { x: ax.x * p.nu + aw.x * p.nw, z: ax.z * p.nu + aw.z * p.nw } };
+    };
+    // 포크 날 두 개: 드럼에 가장 가까운 곳의 날 아랫면이 드럼 높이 아래일 때
+    const hw = m.forkW / 2;
+    for (const s of [1, -1]) {
+      const p = rectCircle(cu, cw, m.a, m.a + m.forkLen, s * m.forkZ - hw, s * m.forkZ + hw, d.r);
+      if (p && forkBottomAt(g, m, p.qu) < DRUM_H) take(p, fwd, left);
+    }
+    // 백레스트: 두 날 바깥 폭 [가정]
+    if (g.heelY < DRUM_H) take(rectCircle(cu, cw, m.a - BACKREST_T, m.a, -(m.forkZ + hw), m.forkZ + hw, d.r), fwd, left);
+    // 실린 파렛트 (바닥이 드럼 높이 아래)
+    const mv = this.moving;
+    if (mv.state === 'forks' && mv.pose.y < DRUM_H) {
+      const ph = mv.pose.heading;
+      const pf = { x: Math.cos(ph), z: Math.sin(ph) };
+      const pl = { x: Math.sin(ph), z: -Math.cos(ph) };
+      const px = d.c.x - mv.pose.x;
+      const pz = d.c.z - mv.pose.z;
+      take(rectCircle(px * pf.x + pz * pf.z, px * pl.x + pz * pl.z, -H, H, -H, H, d.r), pf, pl);
+    }
+    return best;
+  }
+}

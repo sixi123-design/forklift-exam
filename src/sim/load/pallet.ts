@@ -9,7 +9,7 @@
 import type { ForkliftSpec } from '../../config/forklift';
 import type { P } from '../course/courseGeo';
 import type { ForkGeom } from '../mast';
-import { DRUM_R, holeSlack, PALLET_DIM } from './props';
+import { DRUM_R, holeSlack, PALLET_DIM, PALLET_H } from './props';
 
 export type Support = 'drum' | 'std' | 'ground';
 export type PalletState = 'rest' | 'forks' | 'fallen';
@@ -134,7 +134,7 @@ export class Pallet {
       // 이미 구멍에 들어온 포크는 막힘이 아니다 (빠르게 올리거나 기울여 잠깐 천장·바닥을 넘어도 얹힘·백레스트가 맡음)
       const prev = tf.depth - (moved.dx * fx + moved.dz * fz);
       const push = tf.depth - Math.max(prev, 0);
-      if (!this.inserted && !fits && push > 0) {
+      if (!this.inserted && !fits && push > 0 && this.meetsY(tf, f)) {
         this.shove(fx, fz, push);
         ev.push({ t: 'pushed', who: this.id, dist: push });
         tf = toFork(this.pose, f);
@@ -199,6 +199,11 @@ export class Pallet {
     return [];
   }
 
+  /** 바깥(LoadSim)이 떨어뜨림: 드럼에서 밀려남·드럼이 넘어짐. 이미 떨어졌으면 없음 */
+  fall(): LoadEvent[] {
+    return this.state === 'fallen' ? [] : [this.drop()];
+  }
+
   /** 떨어짐: 포크·받침에서 풀림 */
   private drop(): LoadEvent {
     this.state = 'fallen';
@@ -225,6 +230,14 @@ export class Pallet {
   private span(tf: { gap: number }, f: ForkCtx): [number, number] {
     const front = f.m.a + tf.gap;
     return [Math.max(front, f.m.a), Math.min(f.m.a + f.m.forkLen, front + S)];
+  }
+
+  /** 들어간 구간에서 포크가 파렛트 높이 [y, y + PALLET_H]에 걸리나 (밑·위로 지나가는 포크는 밀지 않음: 드럼 위 파렛트 밑으로 드럼을 찌를 때) */
+  private meetsY(tf: { gap: number }, f: ForkCtx): boolean {
+    const [u0, u1] = this.span(tf, f);
+    const b0 = forkBottomAt(f.g, f.m, u0);
+    const b1 = forkBottomAt(f.g, f.m, u1);
+    return Math.min(b0, b1) < this.pose.y + PALLET_H && Math.max(b0, b1) + f.m.forkT > this.pose.y;
   }
 
   /** 들어간 구간에서 포크 윗면 최댓값 (곧은 날이라 양 끝 중 하나) */
