@@ -8,7 +8,8 @@
 import * as THREE from 'three';
 import { DriveScreen } from './app/driveScreen';
 import { ModeApp } from './app/modeApp';
-import { recheck } from './core/entitlement';
+import { hooksOpen } from './app/devHooks';
+import { LIVE, recheck } from './core/entitlement';
 import type { ModeKey } from './core/ruleEngine';
 import { current, Q, tick } from './ui/quality';
 import { unlockAudio } from './ui/signal';
@@ -34,8 +35,11 @@ const app = new ModeApp(screen);
 const qs = new URLSearchParams(location.search);
 const debug = qs.has('debug');
 const dev = debug || qs.has('dev');
-(window as unknown as { __fk: DriveScreen; __app: ModeApp }).__fk = screen;
-(window as unknown as { __app: ModeApp }).__app = app;
+// 검수 손잡이: ?dev·?debug + (개발 서버 또는 결제 미연결 판)만. 진짜 결제 판에선 안 열림 [최종 검토 I1]
+if (hooksOpen(qs, !!import.meta.env.DEV, LIVE)) {
+  (window as unknown as { __fk: DriveScreen; __app: ModeApp }).__fk = screen;
+  (window as unknown as { __app: ModeApp }).__app = app;
+}
 const want = qs.get('mode') as ModeKey | null;
 if (want === 'free' || want === 'practice' || want === 'exam' || want === 'tutorial') app.begin(want, { skipCheck: dev && qs.has('skipcheck') });
 else app.showPick();

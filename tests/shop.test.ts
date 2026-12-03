@@ -127,3 +127,26 @@ describe('Shop: 하루 무료 연습 시험 표', () => {
     expect(passLeft('course', new Date(2026, 11, 4, 23, 59, 59))).toBe(false);
   });
 });
+
+describe('결제 우회 막기 [최종 검토 I1·아스트라 3]', () => {
+  beforeEach(() => installFakeStorage());
+  it('진짜 결제 판(LIVE)에선 grantTest가 아무것도 열지 않음', () => {
+    const live = new Shop(() => new Date(2026, 11, 4, 9), true);
+    live.grantTest('exam');
+    expect(live.access().test).toBe(null);
+    expect(canStart('exam', live.access())).toBe(false);
+    const mock = new Shop(() => new Date(2026, 11, 4, 9), false);
+    mock.grantTest('exam');
+    expect(canStart('exam', mock.access())).toBe(true);
+  });
+  it('검수 손잡이는 ?dev·?debug + (개발 서버 또는 결제 미연결)만', async () => {
+    const { hooksOpen } = await import('../src/app/devHooks');
+    const q = (s: string) => new URLSearchParams(s);
+    expect(hooksOpen(q(''), true, false)).toBe(false);
+    expect(hooksOpen(q('?mode=exam'), true, true)).toBe(false);
+    expect(hooksOpen(q('?dev'), true, true)).toBe(true);
+    expect(hooksOpen(q('?debug'), false, false)).toBe(true);
+    expect(hooksOpen(q('?dev'), false, true)).toBe(false);
+    expect(hooksOpen(q('?debug&mode=exam'), false, true)).toBe(false);
+  });
+});

@@ -10,7 +10,7 @@
  *  - 표는 받은 날의 1판: 자정을 넘겨 끝나도 받은 날로 적음 [검토 M1].
  *  - 테스트 결제 1판은 그 모드 판의 결과가 나오면 끝 [검토 I1].
  */
-import { hasPro } from '../core/entitlement';
+import { hasPro, LIVE } from '../core/entitlement';
 import { passLeft, PassRun } from '../core/dailyPass';
 import { todayKey } from '../core/practiceLog';
 import type { ModeKey } from '../core/ruleEngine';
@@ -24,7 +24,11 @@ export class Shop {
   /** 지금 판의 모드 (opened) */
   private cur: ModeKey | null = null;
 
-  constructor(private now: () => Date = () => new Date()) {}
+  /** live = 진짜 검로드 연결 (테스트에서 바꿔 넣음) */
+  constructor(
+    private now: () => Date = () => new Date(),
+    private live = LIVE,
+  ) {}
 
   private ticketOk(): boolean {
     const t = this.ticket;
@@ -49,6 +53,8 @@ export class Shop {
 
   /** 공개판 + 검로드 미연결의 테스트 결제: 이번 접속에 그 모드 (코드 저장 없음) */
   grantTest(m: ModeKey): void {
+    // 진짜 결제 판에선 아무 일도 안 함 (콘솔로 부를 수 없게) [최종 검토 I1]
+    if (this.live) return;
     this.test = m;
   }
 
