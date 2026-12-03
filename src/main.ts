@@ -22,7 +22,15 @@ scene.add(hemi, sun);
 
 const screen = new DriveScreen(scene, q.level);
 (window as unknown as { __fk: DriveScreen; __THREE: typeof THREE }).__fk = screen;
-if (location.search.includes("debug")) (window as unknown as { __THREE: typeof THREE }).__THREE = THREE;
+if (location.search.includes('debug')) {
+  (window as unknown as { __THREE: typeof THREE }).__THREE = THREE;
+  // 자동 운전은 ?debug에서만 불러옴 (평소 묶음에 안 들어감). 화면을 막 연 출발 자리에서 __auto({...틀린 판})
+  void import('./dev/autopilot').then(({ Autopilot }) => {
+    (window as unknown as { __auto: (plan?: object) => void }).__auto = (plan = {}) => {
+      screen.auto = new Autopilot({ v: screen.v, mast: screen.mast, load: screen.load, c: screen.c }, plan);
+    };
+  });
+}
 
 function resize() {
   renderer.setSize(innerWidth, innerHeight);

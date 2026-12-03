@@ -6,8 +6,9 @@ import * as THREE from 'three';
 import { FORKLIFT } from '../config/forklift';
 import { CourseView } from '../render/courseView';
 import { ForkliftView } from '../render/forkliftView';
-import { buildCourse, type Course, type LineId } from '../sim/course/courseGeo';
-import { sweptTouch, warnsOnTouch } from '../sim/course/lineTouch';
+import { buildCourse, type Course } from '../sim/course/courseGeo';
+import { PRACTICE } from '../core/ruleEngine';
+import { Judge, type JudgeEvent } from '../sim/judge/judge';
 import type { Pallet } from '../sim/load/pallet';
 import { LoadSim } from '../sim/load/loadSim';
 import { Mast } from '../sim/mast';
@@ -50,10 +51,13 @@ export class DriveScreen {
   private lean = false;
   private chase = false;
   private gaze = { yaw: 0, pitch: -0.15, ex: 0, ey: 0, ez: 0 };
-  private touching = new Set<LineId>();
   private toastT = 0;
-  /** load.events 중 이미 알린 개수 */
-  private evSeen = 0;
+  /** 판정: 고정 60Hz 스텝마다 같이 돎. 이번 판의 결과는 judge.result() (6단계 결과 화면이 읽음) */
+  readonly judge: Judge;
+  /** 판정 사건 기록 (실격·고칠 점·단계·끝) */
+  readonly judgeLog: JudgeEvent[] = [];
+  /** ?debug 자동 운전: 매 스텝 입력을 대신 정함 */
+  auto: { control(dt: number): boolean } | null = null;
   /** 드럼을 흔들림·전도로 그렸음: 끝나면 한 번 똑바로 세움 */
   private drumDrawn = false;
   private debug = new URLSearchParams(location.search).has('debug');
@@ -66,6 +70,9 @@ export class DriveScreen {
     this.fork = new ForkliftView(FORKLIFT, q);
     this.course = new CourseView(this.c, q);
     this.load = new LoadSim(this.c, FORKLIFT);
+    // [5차 판정] 신호는 화면을 연 순간 (출발 점검 화면에서 주는 신호는 6단계)
+    this.judge = new Judge(this.c, FORKLIFT, PRACTICE);
+    this.judge.signal();
     scene.add(this.course.group, this.fork.root);
     this.wheel = new SteeringWheel($('wheel-ctl'));
     this.brake = new Pedal($('pedal-brake'));
@@ -136,24 +143,7 @@ export class DriveScreen {
     this.acc = r.acc;
     for (let i = 0; i < r.steps; i++) {
       this.blend.before(this.cur);
-      const before = v.wheelRects();
-      // 짐 판정용: v.step 전 차 상태
-      const prev = { x: v.frontAxle.x, z: v.frontAxle.z, heading: v.heading, speed: v.speed };
-      v.step(SIM_DT);
-      mast.step(SIM_DT, v.rpm);
-      this.load.step(SIM_DT, v, mast, prev);
-      this.loadEvents();
-      const hit = sweptTouch(this.c, before, v.wheelRects());
-      for (const id of hit) {
-        if (!warnsOnTouch(id)) continue;
-        this.course.flashLine(id);
-        if (!this.touching.has(id)) {
-          buzz([40, 30, 40]);
-          this.toast('라인 터치 · 실격 사유');
-        }
-      }
-      this.touching = hit;
-      this.read();
+      this.simStep();
       this.blend.after(this.cur);
     }
     const b = this.blend.blend(this.cur, this.acc / SIM_DT);
@@ -164,14 +154,39 @@ export class DriveScreen {
     this.hud(dt);
   }
 
-  /** 이번 스텝에 새로 쌓인 사건 중 낙하·전도만 알림 (라인 터치와 같은 톤), 나머지는 기록만 */
-  private loadEvents() {
-    const ev = this.load.events;
-    for (; this.evSeen < ev.length; this.evSeen++) {
-      const t = ev[this.evSeen].t;
-      if (t === 'fall' || t === 'drumTopple') {
+  /** 고정 스텝 하나: 차 → 마스트 → 짐 → 판정 (판정은 화면과 같은 sim 상태만 봄) */
+  simStep() {
+    const v = this.v;
+    const mast = this.mast;
+    this.auto?.control(SIM_DT);
+    // 짐 판정용: v.step 전 차 상태
+    const prev = { x: v.frontAxle.x, z: v.frontAxle.z, heading: v.heading, speed: v.speed };
+    v.step(SIM_DT);
+    mast.step(SIM_DT, v.rpm);
+    this.load.step(SIM_DT, v, mast, prev);
+    const ev = this.judge.step(SIM_DT, v, mast, this.load);
+    for (const id of this.judge.lineHits) this.course.flashLine(id);
+    this.judgeEvents(ev);
+    this.read();
+  }
+
+  /** ?debug 전용: n 스텝을 한꺼번에 (자동 운전 빨리 감기) */
+  simSteps(n: number) {
+    for (let i = 0; i < n; i++) this.simStep();
+  }
+
+  /** 실격은 짧게 한 줄, 끝은 합격·불합격만 (숫자 없음). 고칠 점은 결과 화면에서 (6단계) */
+  private judgeEvents(ev: JudgeEvent[]) {
+    let failed = false;
+    for (const e of ev) {
+      this.judgeLog.push(e);
+      if (e.t === 'fail') {
+        failed = true;
         buzz([40, 30, 40]);
-        this.toast(t === 'fall' ? '파렛트 낙하 · 실격 사유' : '드럼통 전도 · 실격 사유');
+        this.toast(`${e.v.title} · 실격`);
+      } else if (e.t === 'finish' && !failed) {
+        // 같은 스텝에 실격이 났으면 실격 알림이 남음 (실격과 합격이 같이 뜨지 않음)
+        this.toast(e.result.pass ? '과제 끝 · 합격' : '과제 끝 · 불합격');
       }
     }
   }
@@ -251,7 +266,7 @@ export class DriveScreen {
       this.fpsAcc += dt;
       this.fpsN++;
       if (this.fpsAcc > 0.5) {
-        $('debug').textContent = `fps ${(this.fpsN / this.fpsAcc).toFixed(0)} · ${v.speed.toFixed(2)}m/s · rpm ${v.rpm.toFixed(2)} · 조향 ${((v.steer * 180) / Math.PI).toFixed(0)}° · 포크 ${(this.mast.lift * 100).toFixed(0)}cm · 틸트 ${((this.mast.tilt * 180) / Math.PI).toFixed(1)}° · 짐 ${this.load.moving.state} · 틈 ${(this.load.moving.gap * 100).toFixed(0)}cm`;
+        $('debug').textContent = `fps ${(this.fpsN / this.fpsAcc).toFixed(0)} · ${v.speed.toFixed(2)}m/s · rpm ${v.rpm.toFixed(2)} · 조향 ${((v.steer * 180) / Math.PI).toFixed(0)}° · 포크 ${(this.mast.lift * 100).toFixed(0)}cm · 틸트 ${((this.mast.tilt * 180) / Math.PI).toFixed(1)}° · 짐 ${this.load.moving.state} · 틈 ${(this.load.moving.gap * 100).toFixed(0)}cm · ${this.judge.stage} ${this.judge.taskT.toFixed(1)}s`;
         this.fpsAcc = 0;
         this.fpsN = 0;
       }
