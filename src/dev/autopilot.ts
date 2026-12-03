@@ -29,6 +29,8 @@ export interface PilotPlan {
   shortInsert: number;
   /** 중앙에서 왼쪽으로 돎 (→ 실격 3) */
   wrongTurn: boolean;
+  /** 배우기 '직진·후진' 시범: 드럼 앞에서 서고 조금 후진한 뒤 끝 */
+  backOff: boolean;
   /** 직선 최고 속도 (m/s) */
   vmax: number;
   /** 경로 모양 (m): 3시·9시 링 진입의 가로 통로 옆 위치·회전 반지름, 링 위 반지름. 기본값은 골든 런으로 고른 값 */
@@ -36,7 +38,7 @@ export interface PilotPlan {
 }
 // 골든 런으로 고른 값 (둘레 ±0.1m·반지름 ±0.2m 바꿔도 합격하는 가운데) [가정 2026-12-04]
 export const DEFAULT_GEO: PilotPlan['geo'] = { z1: 0, Rt: 2, ring: 9.65, z1r: 0.25, Rt2: 2, ringR: 9.6 };
-export const DEFAULT_PLAN: PilotPlan = { skipBackLine: false, hitLine: false, shortInsert: 0, wrongTurn: false, vmax: 1.6, geo: DEFAULT_GEO };
+export const DEFAULT_PLAN: PilotPlan = { backOff: false, skipBackLine: false, hitLine: false, shortInsert: 0, wrongTurn: false, vmax: 1.6, geo: DEFAULT_GEO };
 
 const deg = Math.PI / 180;
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
@@ -375,6 +377,13 @@ export class Autopilot {
     // 2. 드럼 앞 (파렛트 앞면에서 포크 끝 1m)까지 가며 구멍 높이로
     this.follow('드럼 앞으로', () => new PathB(this.rig.v.frontAxle.x, zBox, 0).lineTo(drum.x - S / 2 - 1.0 - m.a - m.forkLen, zBox), 1, plan.vmax);
     this.mark('drumFront');
+    if (plan.backOff) {
+      this.gear('R');
+      const x1 = drum.x - S / 2 - 1.0 - m.a - m.forkLen - 1.2;
+      this.creep('조금 후진', -1, 0.5, () => this.rig.v.frontAxle.x - x1);
+      this.mark('end');
+      return;
+    }
     this.fork('구멍 높이', holeOnDrum, 0);
     this.creep('꽂기', 1, 0.35, () => gapTo(mv.pose) - 0.005 - plan.shortInsert);
     this.fork('들기', holeOnDrum + 0.08, 4 * deg);
