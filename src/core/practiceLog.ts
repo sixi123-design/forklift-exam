@@ -2,7 +2,8 @@
  * 연습 판수. 많이 연습할수록 좋으니 막지 않고 쌓아서 보여준다.
  * (결과 화면의 "연습 N판째", 결제 벽의 "지금까지 N판")
  */
-import { loadRaw, saveRaw } from '../ui/prefs';
+import { loadRaw, removeRaw, saveRaw } from '../ui/prefs';
+import { clearRecent } from './recentLog';
 
 const KEY = 'fk-runs';
 
@@ -65,4 +66,14 @@ export function markLessonDone(id: string): void {
   if (s.has(id)) return;
   s.add(id);
   saveRaw(LESSON_KEY, JSON.stringify([...s]));
+}
+
+/**
+ * 설정 > 배운 기록 지우기: 끝낸 레슨·판수·최근 시험 판만.
+ * 이용권(fk-license)·하루 무료판(fk-daily-pass)은 안 지움 — 지우기로 무료판을 다시 받지 않게, 산 사람이 잠기지 않게
+ */
+export function resetProgress(): void {
+  removeRaw(LESSON_KEY);
+  removeRaw(KEY);
+  clearRecent();
 }

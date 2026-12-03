@@ -2,7 +2,7 @@
  * 최근 시험 판 (연습 시험·실제 시험): 홈 위쪽 한 줄 "최근 3판 중 1번 합격 · 자꾸 걸리는 것: 평탄 [연습]"
  * (토스 종합 검토 2026-11-23: 다시 올 이유 = 내 약점이 이어서 보이는 것). 숫자 HUD가 아니라 판 수·말로만.
  */
-import { loadRaw, saveRaw } from '../ui/prefs';
+import { loadRaw, removeRaw, saveRaw } from '../ui/prefs';
 
 export type RecentKind = 'course';
 export interface RecentRun {
@@ -55,4 +55,9 @@ export function recentLine(kind: RecentKind): { text: string; weak: string | nul
   if (!weak && last.issue && !last.pass) [weak, lesson] = [last.issue, last.lesson];
   const many = weak && (cnt.get(weak)?.n ?? 0) >= 2;
   return { text: weak ? `${head} · ${many ? '자꾸 걸리는 것' : '고칠 것'}: ${weak}` : head, weak, lesson };
+}
+
+/** 최근 판 지우기 (설정 > 배운 기록 지우기) */
+export function clearRecent(): void {
+  removeRaw(KEY);
 }

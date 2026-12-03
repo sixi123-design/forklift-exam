@@ -32,6 +32,14 @@ export function saveRaw(key: string, v: string): void {
   }
 }
 
+export function removeRaw(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    /* 저장소가 막혀 있으면 할 일 없음 */
+  }
+}
+
 export function loadStep(k: PrefKey): number {
   const s = STEPS[k];
   const raw = loadRaw(`fk-z-${k}`);
@@ -72,9 +80,19 @@ export function pickTab(saved: string | null, tabs: readonly string[], def: stri
   return saved !== null && tabs.includes(saved) ? saved : def;
 }
 
-/** 오프닝을 본 적 있는지 */
 /** 레버 방향 반대 (기본: 당기면 포크 상승·마스트 후경) */
 export const LEVER_FLIP_KEY = 'fk-lever-flip';
+let flipMem: boolean | null = null;
+/** 레버 방향: 처음 한 번만 저장소를 읽고 기억 (운전 화면이 매 프레임 묻는다) */
+export function leverFlip(): boolean {
+  return (flipMem ??= loadFlag(LEVER_FLIP_KEY, false));
+}
+/** 설정에서 바꿈 */
+export function setLeverFlip(v: boolean): void {
+  flipMem = v;
+  saveRaw(LEVER_FLIP_KEY, v ? '1' : '0');
+}
+/** 오프닝을 본 적 있는지 */
 export const INTRO_KEY = 'fk-seen-intro';
 
 /**
