@@ -22,11 +22,23 @@ export interface LeanAim {
   tip: V3;
 }
 
+/**
+ * 몸 내밀기 겨냥점 (차체 좌표): 포크 끝 조금 앞, 왼쪽 포크 바깥 날(forkZ + forkW/2)과 파렛트 왼쪽 면(파렛트 가운데가 차 가운데일 때 size/2) 사이.
+ * tip = 포크 끝 (차체 좌표)
+ */
+export function leanAim(tip: V3, forkOuter = 0.34, palletHalf = 0.55): V3 {
+  return { x: tip.x + 0.2, y: tip.y, z: -(forkOuter + palletHalf) / 2 };
+}
+/** 몸 내밀기 눈 옮김 (m, x 앞 · y 위 · z 오른쪽). 틈 여유가 가장 큰 자리를 계산으로 고름 (tests/cabCamera.test.ts) */
+export const LEAN_EYE = { x: 0.35, y: 0, z: -0.48 } as const;
+
 export function cabGaze(gear: Gear, steer: number, _speed: number, lean: boolean, aim?: LeanAim): Gaze {
   // 가드 안에서 고개를 왼쪽으로 기울여 마스트 왼쪽 레일과 앞기둥 사이 틈으로 포크 끝을 봄 (정석).
   // 머리를 가드 밖으로 빼는 건 안전수칙 위반이라 정석 아님 (강사 검토 2026-12-02). 포크 높이가 바뀌면 시선도 따라감
   if (lean) {
-    const eye = { x: 0.15, y: 0, z: -0.45 };
+    // 앞으로 숙이며 왼쪽으로: 왼쪽 마스트 레일(바깥면 z −0.415)과 왼쪽 앞기둥(안쪽면 z −0.52) 사이 틈으로
+    // 왼쪽 포크 바깥 날과 파렛트 왼쪽 면이 같이 보이는 자리. 눈은 기둥 안쪽(가드 안) [6차 2026-12-04, 강사 검수 3차 보류 반영]
+    const eye = LEAN_EYE;
     if (!aim) return { yaw: -7 * deg, pitch: -30 * deg, eye };
     const ex = aim.eye.x + eye.x;
     const ey = aim.eye.y + eye.y;

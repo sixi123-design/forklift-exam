@@ -40,3 +40,54 @@ test('neutral at rest looks ahead', () => {
   expect(g.yaw).toBe(0);
   expect(g.eye.z).toBe(0);
 });
+
+// ---- 몸 내밀기: 왼쪽 포크와 파렛트 왼쪽 면이 같이 보임 (강사 검수 3차 보류 → 6차) ----
+import { LEAN_EYE, leanAim } from '../src/app/cabCamera';
+import { FORKLIFT } from '../src/config/forklift';
+import { PALLET_DIM } from '../src/sim/load/props';
+
+/** 기본 눈 (차체 좌표, forkliftView eyeLocal = (−eye.back, eye.up, 0)) */
+const E0 = { x: -FORKLIFT.eye.back, y: FORKLIFT.eye.up, z: 0 };
+/** 가리는 것 (forkliftView 치수): 왼쪽 마스트 바깥 레일 바깥면 (x 0.29, z −0.415), 왼쪽 앞기둥 안쪽면 (x ≈ 0.15, z −0.52) */
+const RAIL = { x: 0.29, z: -0.415 };
+const POST = { x: 0.15, z: -0.52 };
+const forkOuter = FORKLIFT.forkZ + FORKLIFT.forkW / 2;
+const half = PALLET_DIM.size / 2;
+const tipX = FORKLIFT.a + FORKLIFT.forkLen;
+
+function view(tipY: number, portrait: boolean) {
+  const g = cabGaze('F', 0, 0, true, { eye: E0, tip: leanAim({ x: tipX, y: tipY, z: -forkOuter }, forkOuter, half) });
+  const e = { x: E0.x + g.eye.x, y: E0.y + g.eye.y, z: E0.z + g.eye.z };
+  const fovV = (portrait ? 88 : 62) * deg;
+  const aspect = portrait ? 390 / 844 : 844 / 390;
+  const fovH = 2 * Math.atan(Math.tan(fovV / 2) * aspect);
+  return (p: { x: number; y: number; z: number }) => {
+    const dx = p.x - e.x;
+    const yaw = Math.atan2(-(p.z - e.z), dx);
+    const pitch = Math.atan2(p.y - e.y, Math.hypot(dx, p.z - e.z));
+    const inFov = Math.abs(yaw - g.yaw) < fovH / 2 - 2 * deg && Math.abs(pitch - g.pitch) < fovV / 2 - 2 * deg;
+    const zAt = (x: number) => e.z + ((x - e.x) / dx) * (p.z - e.z);
+    return { inFov, zRail: zAt(RAIL.x), zPost: zAt(POST.x) };
+  };
+}
+
+test.each([
+  ['drum, approaching', 0.93, tipX + 1.0],
+  ['drum, inserted', 0.93, FORKLIFT.a],
+  ['standard pallet, inserted', 0.2, FORKLIFT.a],
+  ['standard pallet, approaching', 0.2, tipX + 0.8],
+])('lean view sees the left fork tip and the pallet left face: %s', (_n, tipY, front) => {
+  for (const portrait of [false, true]) {
+    const see = view(tipY, portrait);
+    // 왼쪽 포크 바깥 날 끝: 레일 바깥으로 지나감
+    const f = see({ x: tipX, y: tipY, z: -forkOuter });
+    expect(f.inFov).toBe(true);
+    expect(f.zRail).toBeLessThan(RAIL.z);
+    // 파렛트 왼쪽 면 (앞면에서 뒤쪽 2/3 지점): 앞기둥 안쪽으로 지나감
+    const p = see({ x: front + PALLET_DIM.size * 0.66, y: tipY + 0.09, z: -half });
+    expect(p.inFov).toBe(true);
+    expect(p.zPost).toBeGreaterThan(POST.z);
+  }
+  // 눈은 가드 안 (기둥 안쪽면보다 안쪽)
+  expect(LEAN_EYE.z).toBeGreaterThan(POST.z);
+});

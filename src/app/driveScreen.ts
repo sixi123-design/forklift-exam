@@ -11,6 +11,7 @@ import { PRACTICE } from '../core/ruleEngine';
 import { Judge, type JudgeEvent } from '../sim/judge/judge';
 import type { Pallet } from '../sim/load/pallet';
 import { LoadSim } from '../sim/load/loadSim';
+import { PALLET_DIM } from '../sim/load/props';
 import { Mast } from '../sim/mast';
 import { driveBlend, type DriveView } from '../sim/poseBlend';
 import { Vehicle, type Gear } from '../sim/vehicle';
@@ -21,7 +22,7 @@ import { Keys } from '../ui/joystick';
 import { Lever, pickAxis } from '../ui/lever';
 import { LEVER_FLIP_KEY, loadFlag } from '../ui/prefs';
 import type { QLevel } from '../ui/quality';
-import { cabGaze } from './cabCamera';
+import { cabGaze, leanAim } from './cabCamera';
 import { fixedSteps, SIM_DT } from './loop';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
@@ -233,8 +234,8 @@ export class DriveScreen {
       cam.fov = portrait ? 88 : 62;
       const tip = this.fork.root.worldToLocal(this.fork.forkTips.getWorldPosition(new THREE.Vector3()));
       const e0 = this.fork.eyeBase;
-      // 왼쪽 포크 바깥 날 끝 조금 앞을 봄: 포크 끝과 그 앞의 파렛트 구멍이 한 화면에 (바깥 날 = forkZ + forkW/2)
-      const g = cabGaze(this.v.gear, this.v.steer, this.v.speed, this.lean, { eye: e0, tip: { x: tip.x + 0.5, y: tip.y, z: -(FORKLIFT.forkZ + FORKLIFT.forkW / 2) } });
+      // 왼쪽 포크 바깥 날과 파렛트 왼쪽 면 사이, 포크 끝 조금 앞을 봄: 둘이 한 화면에 (강사 검수 3차 보류 → 6차)
+      const g = cabGaze(this.v.gear, this.v.steer, this.v.speed, this.lean, { eye: e0, tip: leanAim(tip, FORKLIFT.forkZ + FORKLIFT.forkW / 2, PALLET_DIM.size / 2) });
       const s = 1 - Math.exp(-dt / GAZE_T);
       const gz = this.gaze;
       // 각은 짧은 쪽으로 돌기 (뒤돌아보기 ±180° 근처)
