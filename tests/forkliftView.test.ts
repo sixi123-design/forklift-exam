@@ -96,3 +96,13 @@ test('blade box lowest point matches lowY', () => {
     expect(Math.abs(b.min.y - forkGeom(FORKLIFT, lift, tilt).lowY)).toBeLessThan(0.005);
   }
 });
+test('pulled lever leans toward the driver (−x)', () => {
+  const v = new ForkliftView(FORKLIFT, 1);
+  const top = (pull: number) => {
+    v.setPose({ ...P0, liftLever: pull, tiltLever: pull });
+    const g = (v as unknown as { liftLever: THREE.Group }).liftLever;
+    const b = new THREE.Box3().setFromObject(g);
+    return v.root.worldToLocal(b.getCenter(new THREE.Vector3())).x;
+  };
+  expect(top(1)).toBeLessThan(top(0) - 0.01);
+});

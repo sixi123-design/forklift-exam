@@ -517,8 +517,9 @@ export class ForkliftView {
     for (const s of this.rearSpin) s.rotation.z = -rr;
     for (const g of this.rearSteer) g.rotation.y = -p.steer;
     this.wheelSpin.rotation.y = -(p.wheel ?? 0);
-    this.liftLever.rotation.z = -(p.liftLever ?? 0) * 0.35;
-    this.tiltLever.rotation.z = -(p.tiltLever ?? 0) * 0.35;
+    // 레버 값 + = 당김: 손잡이가 운전석 쪽(−x)으로 넘어옴
+    this.liftLever.rotation.z = (p.liftLever ?? 0) * 0.35;
+    this.tiltLever.rotation.z = (p.tiltLever ?? 0) * 0.35;
 
     // 마스트: 경사, 안쪽 레일 = (높이 − 자유 인상)의 절반, 캐리지 = 높이
     this.mast.rotation.z = p.tilt;
