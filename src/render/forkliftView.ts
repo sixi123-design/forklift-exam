@@ -465,8 +465,8 @@ export class ForkliftView {
     const len = m.forkLen;
     const t = m.forkT;
     for (const side of [-1, 1]) {
-      // 포크 간격: 바깥 날(0.42)이 마스트 레일(0.415)보다 살짝 밖 → 운전석에서 레일 옆으로 포크 끝이 보임.
-      // 파렛트 구멍(받침목 사이 0.05~0.45) 안에 들어감
+      // 포크 간격·폭은 사양(m.forkZ·m.forkW): 바깥 날 forkZ + forkW/2가 마스트 레일(0.415)보다 살짝 밖 → 운전석에서 레일 옆으로 포크 끝이 보임.
+      // 파렛트 구멍(sim/load/props HOLE_IN~HOLE_OUT) 안에 들어감 (holeSlack)
       const z = side * m.forkZ;
       const prof: [number, number][] = [
         [a - t, 0],

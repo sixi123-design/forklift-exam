@@ -123,10 +123,11 @@ export class Pallet {
       }
       const fits = this.fits(tf, f);
       if (fits) this.inserted = true;
-      // 막힘: 구멍에 못 들어가는데 더 들이밀면 그만큼 민다 (포크는 파렛트를 통과하지 않음)
+      // 막힘: 구멍에 못 들어가는데 더 들이밀면 그만큼 민다 (포크는 파렛트를 통과하지 않음).
+      // 이미 구멍에 들어온 포크는 막힘이 아니다 (빠르게 올리거나 기울여 잠깐 천장·바닥을 넘어도 얹힘·백레스트가 맡음)
       const prev = tf.depth - (moved.dx * fx + moved.dz * fz);
       const push = tf.depth - Math.max(prev, 0);
-      if (!fits && push > 0) {
+      if (!this.inserted && !fits && push > 0) {
         this.shove(fx, fz, push);
         ev.push({ t: 'pushed', who: this.id, dist: push });
         tf = toFork(this.pose, f);

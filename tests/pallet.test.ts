@@ -143,6 +143,27 @@ test('lift records shortfall once', () => {
   expect(p.state).toBe('forks');
 });
 
+test('fast lift while creeping forward: inserted forks never push, pallet moves with the car', () => {
+  const p = new Pallet('moving', onDrum(), 'drum');
+  const r = new Rig(p);
+  r.drive(0.05 + m.forkLen - 0.25);
+  // 포크 윗면이 윗판 밑면에 막 닿음 (아직 rest)
+  r.lift = DRUM_H + PALLET_DIM.bottom + PALLET_DIM.gap - m.forkT;
+  r.step(0);
+  expect(p.state).toBe('rest');
+  // 스텝마다 8mm 올리며 1cm씩 전진 (0.48m/s 리프트)
+  for (let i = 0; i < 20; i++) {
+    r.lift += 0.008;
+    r.step(0.01);
+  }
+  expect(p.pose.x - DRUM.x).toBeCloseTo(0.2, 6);
+  expect(r.of('pushed').length).toBe(0);
+  expect(p.state).toBe('forks');
+  expect(r.of('pickup').length).toBe(1);
+  expect(r.of('pickup')[0].shortfall).toBeCloseTo(0.25, 6);
+  expect(p.gap).toBeCloseTo(0.25, 6);
+});
+
 test('tilt alone can lift when tip touches deck', () => {
   const p = new Pallet('moving', onDrum(), 'drum');
   // 윗판 바로 밑: 포크 윗면이 구멍 천장보다 3mm 아래
@@ -187,7 +208,7 @@ test('lower onto std pallet then level withdraw leaves pallet, offset recorded a
   const pl = r.of('place');
   expect(pl.length).toBe(1);
   expect(pl[0].on).toBe('std');
-  expect(pl[0].dx).toBeCloseTo(p.pose.x - STD.x, 6);
+  expect(pl[0].dx).toBeCloseTo(0, 6);
   expect(pl[0].dz).toBeCloseTo(0.04, 6);
   expect(pl[0].dYaw).toBeCloseTo(0, 6);
   r.drive(-0.5);
