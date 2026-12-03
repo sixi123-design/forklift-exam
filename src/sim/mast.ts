@@ -2,6 +2,7 @@
  * 마스트: 포크 높이(리프트)와 경사(틸트). 순수 코드, 고정 스텝.
  *
  * - 유압 펌프는 엔진이 돌리므로 올림·틸트 속도는 rpm에 비례한다 (공회전이면 느림).
+ * - 펌프 유량이 rpm에 묶여서, 공회전이면 레버를 반쯤만 당겨도 이미 최고 속도다 (스풀밸브 + 펌프 한계).
  * - 내림은 자중으로 내려가서 rpm과 상관없다.
  * - 포크는 땅을 뚫지 않는다: 땅에 닿은 채 앞으로 기울이면 뒤꿈치가 들린다.
  *
@@ -17,16 +18,20 @@ export interface MastParams {
   vLower: number;
   /** 정격 rpm에서 틸트 (rad/s) */
   tiltRate: number;
+  /** 출발 때 마스트 경사 (rad, −전경). 포크 끝은 땅에, 뒤꿈치는 살짝 들림 */
+  startTilt: number;
 }
 
 const deg = Math.PI / 180;
 export const MAST_PARAMS: MastParams = {
-  // [가정: 2.5톤급 카탈로그 무부하 0.55~0.62m/s]
+  // [가정: 2.5톤급 카탈로그 무부하 0.55~0.62m/s] 공회전 약 0.17m/s [강사 검토 2026-12-03: 0.15~0.20 적당]
   vLift: 0.58,
-  // [가정: 0.45~0.55m/s]
-  vLower: 0.5,
-  // [가정, 강사 검토 대상]
-  tiltRate: 10 * deg,
+  // [강사 검토 2026-12-03] 빈 포크는 자중이 작아 무부하 하강이 느림 0.35~0.45 → 0.4
+  vLower: 0.4,
+  // [강사 검토 2026-12-03] 정격 6~8°/s, 공회전 2~3°/s → 7 (공회전 약 2.1°/s)
+  tiltRate: 7 * deg,
+  // [강사 검토 2026-12-03] 앞 사람이 내려놓은 그대로라 대개 살짝 전경 → 출발 순서의 '틸트 수평'이 할 일이 됨
+  startTilt: -2 * deg,
 };
 
 export interface ForkGeom {
@@ -72,6 +77,15 @@ export class Mast {
     params: Partial<MastParams> = {},
   ) {
     this.p = { ...MAST_PARAMS, ...params };
+    this.tilt = this.p.startTilt;
+    this.settle();
+  }
+
+  /** 포크가 땅 밑이면 가장 낮은 곳이 0이 되게 들어 올림 (lowY는 lift에 cos(tilt)로 비례) */
+  private settle() {
+    const low = forkGeom(this.m, this.lift, this.tilt).lowY;
+    if (low < 0) this.lift = Math.min(this.m.liftMax, this.lift - low / Math.cos(this.tilt));
+    this.onGround = this.geom.lowY <= 0.005;
   }
 
   get geom(): ForkGeom {
@@ -85,14 +99,15 @@ export class Mast {
     const tv = leverCurve(this.input.tilt);
     let end = false;
     // 리프트
-    const dl = (lv > 0 ? p.vLift * rpm : p.vLower) * lv * dt;
+    // 밸브가 여는 만큼(곡선) 흐르되, 올림·틸트는 펌프 유량(rpm)을 넘지 못함
+    const dl = (lv > 0 ? Math.min(p.vLift * lv, p.vLift * rpm) : p.vLower * lv) * dt;
     let lift = this.lift + dl;
     if (lift >= m.liftMax) {
       if (lv > 0) end = true;
       lift = m.liftMax;
     }
     // 틸트
-    let tilt = this.tilt + p.tiltRate * rpm * tv * dt;
+    let tilt = this.tilt + Math.sign(tv) * Math.min(p.tiltRate * Math.abs(tv), p.tiltRate * rpm) * dt;
     if (tilt >= m.tiltBack) {
       if (tv > 0) end = true;
       tilt = m.tiltBack;
@@ -100,12 +115,9 @@ export class Mast {
       if (tv < 0) end = true;
       tilt = -m.tiltFwd;
     }
-    // 땅: 가장 낮은 곳이 0 아래면 들어 올림 (lowY는 lift에 cos(tilt)로 비례)
-    const low = forkGeom(m, lift, tilt).lowY;
-    if (low < 0) lift = Math.min(m.liftMax, lift - low / Math.cos(tilt));
     this.lift = lift;
     this.tilt = tilt;
     this.atEnd = end;
-    this.onGround = this.geom.lowY <= 0.005;
+    this.settle();
   }
 }

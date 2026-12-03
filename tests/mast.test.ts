@@ -3,10 +3,38 @@ import { FORKLIFT } from '../src/config/forklift';
 import { forkGeom, leverCurve, Mast, MAST_PARAMS } from '../src/sim/mast';
 
 const m = FORKLIFT;
-test('level forks on ground at start', () => {
+test('start: slight forward tilt, tips on ground, heel up', () => {
   const s = new Mast(m);
-  expect(s.geom.lowY).toBeCloseTo(0, 6);
+  expect(s.tilt).toBeCloseTo(MAST_PARAMS.startTilt, 9);
+  expect(s.tilt).toBeLessThan(0);
+  expect(s.geom.tipY).toBeCloseTo(0, 6);
+  expect(s.geom.heelY).toBeGreaterThan(0.01);
   expect(s.onGround).toBe(true);
+});
+test('idle pump flow caps speed: half lever already full speed', () => {
+  const half = new Mast(m);
+  const full = new Mast(m);
+  half.input.lift = 0.6;
+  full.input.lift = 1;
+  half.input.tilt = 0.6;
+  full.input.tilt = 1;
+  for (let i = 0; i < 30; i++) {
+    half.step(1 / 60, 0.3);
+    full.step(1 / 60, 0.3);
+  }
+  expect(half.lift).toBeCloseTo(full.lift, 9);
+  expect(half.tilt).toBeCloseTo(full.tilt, 9);
+});
+test('small lever at idle is slower than full', () => {
+  const a = new Mast(m);
+  const b = new Mast(m);
+  a.input.lift = 0.3;
+  b.input.lift = 1;
+  for (let i = 0; i < 30; i++) {
+    a.step(1 / 60, 0.3);
+    b.step(1 / 60, 0.3);
+  }
+  expect(a.lift).toBeLessThan(b.lift * 0.8);
 });
 test('back tilt raises the tip', () => {
   expect(forkGeom(m, 0.3, 0.1).tipY).toBeGreaterThan(forkGeom(m, 0.3, 0).tipY);
@@ -25,12 +53,14 @@ test('lift speed follows rpm', () => {
   const a = new Mast(m);
   const b = new Mast(m);
   a.input.lift = b.input.lift = 1;
+  const a0 = a.lift;
+  const b0 = b.lift;
   for (let i = 0; i < 60; i++) {
     a.step(1 / 60, 0.3);
     b.step(1 / 60, 1);
   }
-  expect(b.lift).toBeCloseTo(MAST_PARAMS.vLift, 2);
-  expect(a.lift / b.lift).toBeCloseTo(0.3, 2);
+  expect(b.lift - b0).toBeCloseTo(MAST_PARAMS.vLift, 2);
+  expect((a.lift - a0) / (b.lift - b0)).toBeCloseTo(0.3, 2);
 });
 test('lowering ignores rpm', () => {
   const a = new Mast(m);
