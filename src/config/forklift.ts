@@ -34,6 +34,15 @@ export interface ForkliftSpec {
   maxSteer: number;
   /** 핸들 끝↔끝 바퀴 수 */
   lockTurns: number;
+  /** 마스트 경사 회전축 (앞차축 가운데 바닥 기준 로컬 x 앞, y 위) */
+  mastPivot: { x: number; y: number };
+  /** 포크 날 두께 */
+  forkT: number;
+  /** 최대 인상 높이 (포크 아랫면) */
+  liftMax: number;
+  /** 전경·후경 한계 (rad) */
+  tiltFwd: number;
+  tiltBack: number;
 }
 
 const deg = Math.PI / 180;
@@ -64,4 +73,13 @@ export const FORKLIFT: ForkliftSpec = {
   maxSteer: 80 * deg,
   // [영상] 끝→일자 2바퀴 = 끝↔끝 4바퀴 (학원 5편, docs/실기공식.md 2차 조사)
   lockTurns: 4,
+  // [가정] 틸트 실린더 받침 핀: 앞차축 약간 앞·위 (3D 모델과 같은 값)
+  mastPivot: { x: 0.29, y: 0.33 },
+  // [가정] 2.5톤급 포크 단면 100×45mm
+  forkT: 0.045,
+  // [가정: 스펙 §6] 표준 2단 마스트 3m
+  liftMax: 3.0,
+  // [가정: 스펙 §6] 전경 6°, 후경 12°
+  tiltFwd: 6 * deg,
+  tiltBack: 12 * deg,
 };
