@@ -8,6 +8,8 @@ import { CourseView } from '../render/courseView';
 import { ForkliftView } from '../render/forkliftView';
 import { buildCourse, type Course, type LineId } from '../sim/course/courseGeo';
 import { sweptTouch, warnsOnTouch } from '../sim/course/lineTouch';
+import type { Pallet } from '../sim/load/pallet';
+import { LoadSim } from '../sim/load/loadSim';
 import { Mast } from '../sim/mast';
 import { driveBlend, type DriveView } from '../sim/poseBlend';
 import { Vehicle, type Gear } from '../sim/vehicle';
@@ -30,6 +32,8 @@ export class DriveScreen {
   readonly v: Vehicle;
   /** 포크 높이·경사. 출발 원위치에선 수평으로 땅에 내려 둠 (공개문제: 주차보조선에 포크를 내려놓음) */
   readonly mast = new Mast(FORKLIFT);
+  /** 짐: 옮길 파렛트·표준 파렛트·드럼통 (__fk로도 보임) */
+  readonly load: LoadSim;
   readonly fork: ForkliftView;
   readonly course: CourseView;
   readonly camera = new THREE.PerspectiveCamera(62, 1, 0.05, 400);
@@ -48,6 +52,10 @@ export class DriveScreen {
   private gaze = { yaw: 0, pitch: -0.15, ex: 0, ey: 0, ez: 0 };
   private touching = new Set<LineId>();
   private toastT = 0;
+  /** load.events 중 이미 알린 개수 */
+  private evSeen = 0;
+  /** 드럼을 흔들림·전도로 그렸음: 끝나면 한 번 똑바로 세움 */
+  private drumDrawn = false;
   private debug = new URLSearchParams(location.search).has('debug');
   private fpsAcc = 0;
   private fpsN = 0;
@@ -57,6 +65,7 @@ export class DriveScreen {
     this.v = new Vehicle(FORKLIFT, this.c.startPose);
     this.fork = new ForkliftView(FORKLIFT, q);
     this.course = new CourseView(this.c, q);
+    this.load = new LoadSim(this.c, FORKLIFT);
     scene.add(this.course.group, this.fork.root);
     this.wheel = new SteeringWheel($('wheel-ctl'));
     this.brake = new Pedal($('pedal-brake'));
@@ -128,8 +137,12 @@ export class DriveScreen {
     for (let i = 0; i < r.steps; i++) {
       this.blend.before(this.cur);
       const before = v.wheelRects();
+      // 짐 판정용: v.step 전 차 상태
+      const prev = { x: v.frontAxle.x, z: v.frontAxle.z, heading: v.heading, speed: v.speed };
       v.step(SIM_DT);
       mast.step(SIM_DT, v.rpm);
+      this.load.step(SIM_DT, v, mast, prev);
+      this.loadEvents();
       const hit = sweptTouch(this.c, before, v.wheelRects());
       for (const id of hit) {
         if (!warnsOnTouch(id)) continue;
@@ -145,9 +158,43 @@ export class DriveScreen {
     }
     const b = this.blend.blend(this.cur, this.acc / SIM_DT);
     this.fork.setPose({ x: b.x, z: b.z, heading: b.heading, steer: b.steer, roll: b.roll, lift: b.lift, tilt: b.tilt, wheel: v.wheelAngle, liftLever: mast.input.lift, tiltLever: mast.input.tilt });
+    this.drawLoad(b);
     this.course.update(dt);
     this.camAt(dt, aspect);
     this.hud(dt);
+  }
+
+  /** 이번 스텝에 새로 쌓인 사건 중 낙하·전도만 알림 (라인 터치와 같은 톤), 나머지는 기록만 */
+  private loadEvents() {
+    const ev = this.load.events;
+    for (; this.evSeen < ev.length; this.evSeen++) {
+      const t = ev[this.evSeen].t;
+      if (t === 'fall' || t === 'drumTopple') {
+        buzz([40, 30, 40]);
+        this.toast(t === 'fall' ? '파렛트 낙하 · 실격 사유' : '드럼통 전도 · 실격 사유');
+      }
+    }
+  }
+
+  /** 보간한 차·마스트로 짐 그리기: 실린 파렛트는 자세를 다시 계산, 나머지는 sim 자세 그대로 */
+  private drawLoad(b: DriveView) {
+    const L = this.load;
+    const view = this.course;
+    const carried = L.carriedPose({ x: b.x, z: b.z }, b.heading, b.lift, b.tilt);
+    const draw = (g: 'moving' | 'std', p: Pallet) => {
+      if (g === 'moving' && carried) view.setPallet(g, carried, b.tilt);
+      else view.setPallet(g, p.state === 'fallen' ? { ...p.pose, y: 0 } : p.pose, 0);
+    };
+    draw('moving', L.moving);
+    draw('std', L.std);
+    const d = L.drum;
+    if (d.active || d.toppled) {
+      view.setDrum(d.lean, d.dir, d.toppled);
+      this.drumDrawn = true;
+    } else if (this.drumDrawn) {
+      view.setDrum(0, d.dir, false);
+      this.drumDrawn = false;
+    }
   }
 
   private camAt(dt: number, aspect: number) {
@@ -204,7 +251,7 @@ export class DriveScreen {
       this.fpsAcc += dt;
       this.fpsN++;
       if (this.fpsAcc > 0.5) {
-        $('debug').textContent = `fps ${(this.fpsN / this.fpsAcc).toFixed(0)} · ${v.speed.toFixed(2)}m/s · rpm ${v.rpm.toFixed(2)} · 조향 ${((v.steer * 180) / Math.PI).toFixed(0)}° · 포크 ${(this.mast.lift * 100).toFixed(0)}cm · 틸트 ${((this.mast.tilt * 180) / Math.PI).toFixed(1)}°`;
+        $('debug').textContent = `fps ${(this.fpsN / this.fpsAcc).toFixed(0)} · ${v.speed.toFixed(2)}m/s · rpm ${v.rpm.toFixed(2)} · 조향 ${((v.steer * 180) / Math.PI).toFixed(0)}° · 포크 ${(this.mast.lift * 100).toFixed(0)}cm · 틸트 ${((this.mast.tilt * 180) / Math.PI).toFixed(1)}° · 짐 ${this.load.moving.state} · 틈 ${(this.load.moving.gap * 100).toFixed(0)}cm`;
         this.fpsAcc = 0;
         this.fpsN = 0;
       }

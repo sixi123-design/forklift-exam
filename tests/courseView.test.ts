@@ -44,3 +44,34 @@ test('drum and both pallets are placed', () => {
   expect(v.movingPallet.position.y).toBeGreaterThan(0.8);
   expect(v.stdPallet.position.z).toBeCloseTo(c.stdPallet.c.z);
 });
+
+test('setPallet only moves the existing group', () => {
+  const v = new CourseView(c, 1);
+  const n = v.movingPallet.children.length;
+  v.setPallet('moving', { x: 3, z: -2, heading: 0.7, y: 0.4 }, 0);
+  expect(v.movingPallet.children).toHaveLength(n);
+  expect(v.movingPallet.position.toArray()).toEqual([3, 0.4, -2]);
+  expect(v.movingPallet.rotation.y).toBeCloseTo(-0.7, 6);
+  v.setPallet('std', { x: 1, z: 2, heading: -Math.PI / 2, y: 0 }, 0);
+  expect(v.stdPallet.rotation.y).toBeCloseTo(Math.PI / 2, 6);
+});
+test('setPallet back tilt raises the far (+x local) end', () => {
+  const v = new CourseView(c, 1);
+  v.setPallet('moving', { x: 0, z: 0, heading: 0, y: 0 }, 0.1);
+  v.movingPallet.updateMatrixWorld(true);
+  const far = new THREE.Vector3(0.5, 0, 0).applyMatrix4(v.movingPallet.matrixWorld);
+  const near = new THREE.Vector3(-0.5, 0, 0).applyMatrix4(v.movingPallet.matrixWorld);
+  expect(far.y).toBeGreaterThan(near.y);
+});
+test('setDrum toppled lies on its side', () => {
+  const v = new CourseView(c, 1);
+  v.setDrum(Math.PI / 2, { x: 1, z: 0 }, true);
+  v.drum.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(v.drum);
+  expect(box.max.y - box.min.y).toBeLessThan(0.7);
+  expect(box.min.y).toBeGreaterThanOrEqual(-0.02) // 갈비 링(+1.2cm)이 땅에 살짝 묻힘;
+  v.setDrum(0, { x: 1, z: 0 }, false);
+  v.drum.updateMatrixWorld(true);
+  const up = new THREE.Box3().setFromObject(v.drum);
+  expect(up.max.y - up.min.y).toBeGreaterThan(0.8);
+});

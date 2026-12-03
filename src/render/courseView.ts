@@ -4,7 +4,8 @@
  * 배경 기조 (굴착앱): 장비가 주인공, 소품 대신 마감, 운전석에서 보이는 곳만 공들임, 저가폰은 덜어냄.
  */
 import * as THREE from 'three';
-import type { Course, LineId } from '../sim/course/courseGeo';
+import type { Course, LineId, P } from '../sim/course/courseGeo';
+import type { PalletPose } from '../sim/load/pallet';
 import type { QLevel } from '../ui/quality';
 import { farRidge, skyDome } from './backdrop';
 import { groundTex, worldUv } from './groundTex';
@@ -15,6 +16,7 @@ const PAINT = new THREE.Color(0xf4f3ee);
 const HIT = new THREE.Color(0xff3b30);
 /** 닿은 라인이 붉게 남는 시간 (s) */
 const FLASH_T = 0.8;
+const AXIS = new THREE.Vector3();
 
 export class CourseView {
   readonly group = new THREE.Group();
@@ -121,6 +123,30 @@ export class CourseView {
     if (typeof document === 'undefined') return;
     this.group.add(skyDome(0x7fb6e6, 0xdbe9f2, 'sky'));
     if (this.quality > 0) this.group.add(farRidge(0x8fa79a, 0xdbe9f2, 'ridge'));
+  }
+
+  /**
+   * 파렛트 자세 (새 객체 없이 위치·회전만). pose.y = 바닥면, rotation.y = −heading.
+   * pitch = 마스트 틸트 (+ 후경): 그룹 로컬에서 구멍이 −x, 포크가 +x로 들어가므로 z축 +회전이 먼 쪽(+x) 끝을 올림
+   */
+  setPallet(g: 'moving' | 'std', p: PalletPose, pitch: number) {
+    const o = g === 'moving' ? this.movingPallet : this.stdPallet;
+    o.position.set(p.x, p.y, p.z);
+    o.rotation.set(0, -p.heading, pitch);
+  }
+
+  /**
+   * 드럼통 흔들림·전도: 바닥 모서리(dir 쪽)를 축으로 lean만큼 기울임. 넘어지면 lean = π/2라 옆으로 누움.
+   * 원점이 밑면 가운데라 축 = up × dir, 모서리 P = c + dir·r에서 회전한 자리로 옮김
+   */
+  setDrum(lean: number, dir: P, toppled: boolean) {
+    const d = this.drum;
+    const a = toppled ? Math.PI / 2 : lean;
+    const r = this.c.drum.r;
+    const c = this.c.drum.c;
+    // R·dir = cos·dir − sin·up → 위치 = c + dir·r(1−cos) + up·r·sin
+    d.position.set(c.x + dir.x * r * (1 - Math.cos(a)), r * Math.sin(a), c.z + dir.z * r * (1 - Math.cos(a)));
+    d.quaternion.setFromAxisAngle(AXIS.set(dir.z, 0, -dir.x), a);
   }
 
   /** 라인에 닿음: 그 라인 조각이 잠깐 붉게 */
