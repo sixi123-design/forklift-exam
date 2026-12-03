@@ -46,3 +46,23 @@ export function todayKey(d = new Date()): string {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
+
+const LESSON_KEY = 'fk-lessons';
+
+/** 끝낸 레슨 id (배우기 목록의 끝냄 표시) */
+export function lessonsDone(): Set<string> {
+  try {
+    const v = JSON.parse(loadRaw(LESSON_KEY) ?? '[]') as unknown;
+    return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+/** 레슨을 (직접) 끝냈을 때 */
+export function markLessonDone(id: string): void {
+  const s = lessonsDone();
+  if (s.has(id)) return;
+  s.add(id);
+  saveRaw(LESSON_KEY, JSON.stringify([...s]));
+}

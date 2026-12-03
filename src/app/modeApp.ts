@@ -8,9 +8,10 @@ import type { Mark } from '../dev/autopilot';
 import { TUTORIAL, type ModeKey } from '../core/ruleEngine';
 import { LESSONS, lessonById, type LessonCtx } from '../sim/lessons';
 import type { JudgeEvent, Stage } from '../sim/judge/judge';
+import { lessonsDone, markLessonDone } from '../core/practiceLog';
 import { makeReport, recordResult } from '../sim/resultReport';
 import { FastForward, makeRig } from '../sim/rig';
-import { StartCheck } from '../sim/startCheck';
+import { StartCheck, type CheckItem } from '../sim/startCheck';
 import { Tutor, type Lesson } from '../sim/tutorial';
 import { LEVER_FLIP_KEY, loadFlag } from '../ui/prefs';
 import { checkHtml, lessonPanelHtml, lessonsHtml, pickHtml, prepHtml, sectionsHtml, sheetHtml, STAGE_GUIDE } from '../ui/modeViews';
@@ -60,6 +61,8 @@ export class ModeApp {
   private hintKey = '';
   private guideKey = '';
   private ctx: LessonCtx;
+  /** 이번 판에 실격이 났나 (연습 시험 길잡이: 매 프레임 실격 목록을 거르지 않게) */
+  private failedRun = false;
 
   constructor(readonly screen: DriveScreen) {
     const scr = screen;
@@ -147,28 +150,47 @@ export class ModeApp {
     this.mode = 'tutorial';
     this.screen.setExaminer(false);
     this.setPhase('lessons');
-    this.overlay(lessonsHtml(LESSONS));
+    this.overlay(lessonsHtml(LESSONS, lessonsDone()));
   }
   startMode(mode: ModeKey) {
-    // 7단계: 잠긴 모드면 여기서 결제 안내로 (canStart 하나만 바꾸면 됨)
-    if (!canStart(mode)) return;
-    this.mode = mode;
-    if (mode === 'tutorial') return this.showLessons();
-    this.newRun();
+    this.begin(mode);
   }
 
-  /** 새 판 (from이 있으면 그 구간부터: 자동 운전 빨리 감기) */
-  newRun(from?: Mark, skipCheck = false) {
+  /**
+   * 판을 여는 단 한 곳 [최종 검토 I3]: 모드 고르기·주소 ?mode=·다시 하기·구간 다시 하기·레슨이 모두 여기로.
+   * 7단계는 canStart(잠김 → 결제 안내)와 하루 무료판 쓰기를 여기에만 건다.
+   * from: 그 구간부터 (자동 운전 빨리 감기). lessonId: 배우기의 그 레슨.
+   */
+  begin(mode: ModeKey, opt: { from?: Mark; skipCheck?: boolean; lessonId?: string; notice?: string | null } = {}): boolean {
+    if (!canStart(mode)) {
+      this.showPick();
+      return false;
+    }
+    this.mode = mode;
+    if (mode === 'tutorial') {
+      if (opt.lessonId) this.openLesson(opt.lessonId, opt.notice ?? null);
+      else this.showLessons();
+      return true;
+    }
+    this.newRun(opt.from, !!opt.skipCheck);
+    return true;
+  }
+
+  /** 새 판 (from이 있으면 그 구간부터: 자동 운전 빨리 감기). begin()으로만 부름 */
+  private newRun(from?: Mark, skipCheck = false) {
     const spec = this.spec;
     this.timers = [];
     this.tutor = null;
     this.lesson = null;
     this.reported = false;
     this.failStage = null;
+    this.failedRun = false;
     const rig = makeRig(spec.flags);
     rig.judge.startCheck = spec.startLimit;
     this.screen.setRig(rig);
     this.screen.failToasts = true;
+    // 자유 연습은 채점하지 않음: 끝에 합격·불합격을 말하지 않음 [최종 검토 I4]
+    this.screen.finishToast = spec.graded;
     this.screen.timeScale = 1;
     this.screen.setExaminer(spec.examiner);
     if (from) return this.prep(from, '구간 준비 중', () => this.drive());
@@ -196,8 +218,11 @@ export class ModeApp {
     this.setPhase('drive');
   }
 
-  /** 레슨 시작 (notice: 처음부터 다시 하는 이유 한 줄) */
+  /** 레슨 시작 (notice: 처음부터 다시 하는 이유 한 줄). 문은 begin() 하나 */
   startLesson(id: string, notice: string | null = null) {
+    this.begin('tutorial', { lessonId: id, notice });
+  }
+  private openLesson(id: string, notice: string | null) {
     const l = lessonById(id);
     if (!l) return this.showLessons();
     this.mode = 'tutorial';
@@ -239,13 +264,19 @@ export class ModeApp {
     else begin();
   }
 
-  showResult() {
-    this.timers = [];
-    const rep = makeReport(this.screen.judge.result(), this.spec.graded, this.failStage);
+  /** 이번 판 기록 (한 판에 한 번). 실제 시험 실격은 결과를 기다리지 않고 바로 [최종 검토 M5] */
+  private record() {
+    const rep = makeReport(this.screen.judge.result(), this.spec.graded, this.failStage, this.screen.judge.stage);
     if (!this.reported) {
       this.reported = true;
       recordResult(rep, this.mode);
     }
+    return rep;
+  }
+
+  showResult() {
+    this.timers = [];
+    const rep = this.record();
     this.setPhase('result');
     const btns = menu('result', this.mode)
       .map((a) => `<button class="btn${a === 'retry' ? ' go' : ''}" data-act="${a}">${a === 'retry' ? '다시 하기' : a === 'pick' ? '모드 고르기' : '레슨 목록'}</button>`)
@@ -254,16 +285,25 @@ export class ModeApp {
   }
 
   // ---------- 누름 ----------
+  /** 메뉴를 여는 동안 시뮬 멈춤 (실제 시험만 멈추지 않음: 시험장엔 멈춤이 없음) [최종 검토 M2] */
   private openMenu() {
     if (this.phase === 'pick') return;
     this.sheet(sheetHtml(menu(this.phase, this.mode)));
+    if (this.mode !== 'exam') this.screen.paused = true;
+  }
+  private closeSheet() {
+    this.sheet(null);
+    this.screen.paused = !(this.phase === 'drive' || this.phase === 'demo');
   }
   act(a: string, d: DOMStringMap) {
-    switch (a as Action | 'mode' | 'lesson' | 'ready' | 'close' | 'from' | 'next' | 'slow') {
+    switch (a as Action | 'mode' | 'lesson' | 'ready' | 'tick' | 'close' | 'from' | 'next' | 'slow') {
       case 'mode':
         return this.startMode(d.mode as ModeKey);
       case 'lesson':
         return this.startLesson(d.id!);
+      case 'tick':
+        if (this.check?.tick(d.key as CheckItem)) this.overlay(checkHtml(this.check, this.mode));
+        return;
       case 'ready':
         if (this.check?.ready()) {
           primeAudio();
@@ -271,10 +311,10 @@ export class ModeApp {
         }
         return;
       case 'close':
-        return this.sheet(null);
+        return this.closeSheet();
       case 'retry':
         if (this.mode === 'tutorial') return this.lesson ? this.startLesson(this.lesson.id) : this.showLessons();
-        return this.newRun();
+        return void this.begin(this.mode);
       case 'pick':
         return this.showPick();
       case 'lessons':
@@ -282,7 +322,7 @@ export class ModeApp {
       case 'section':
         return this.sheet(sectionsHtml());
       case 'from':
-        return this.newRun(SECTIONS[Number(d.i)]?.from);
+        return void this.begin(this.mode, { from: SECTIONS[Number(d.i)]?.from });
       case 'finish':
         return this.showResult();
       case 'demo':
@@ -305,7 +345,7 @@ export class ModeApp {
   private onStep(ev: JudgeEvent[], dt: number) {
     const tu = this.tutor;
     if (tu && this.mode === 'tutorial') {
-      tu.update(dt);
+      if (tu.update(dt) && tu.cleared && this.phase === 'drive' && this.lesson) markLessonDone(this.lesson.id);
       if (this.phase === 'demo' && tu.cleared && !this.timers.length) {
         this.later(1.2, () => this.lesson && this.startLesson(this.lesson.id, '이제 직접 해 봐요'));
       }
@@ -313,7 +353,9 @@ export class ModeApp {
     for (const e of ev) {
       if (e.t === 'fail') {
         this.failStage ??= this.screen.judge.stage;
-        if (this.mode === 'tutorial' && this.phase === 'drive' && this.lesson && !this.timers.length) {
+        this.failedRun = true;
+        // 끝낸 레슨은 그 뒤에 몰다 실격이 나도 처음으로 돌리지 않음 [최종 검토 M3]
+        if (this.mode === 'tutorial' && this.phase === 'drive' && this.lesson && !tu?.cleared && !this.timers.length) {
           const id = this.lesson.id;
           tu && (tu.notice = `${e.v.title} · 실격`);
           this.panelKey = '';
@@ -321,6 +363,7 @@ export class ModeApp {
         } else if (this.mode === 'exam' && this.screen.judge.ended) {
           const ex = this.screen.examiner;
           if (ex) ex.signal(ex.nearest(this.screen.v.frontAxle));
+          this.record();
           this.later(RESULT_DELAY, () => this.showResult());
         }
       } else if (e.t === 'finish' && this.mode !== 'tutorial') this.later(RESULT_DELAY, () => this.showResult());
@@ -329,18 +372,25 @@ export class ModeApp {
 
   // ---------- 매 프레임 ----------
   frame(dt: number) {
-    for (const t of this.timers.slice()) {
-      t.t -= dt;
-      if (t.t <= 0) {
-        this.timers.splice(this.timers.indexOf(t), 1);
+    if (this.timers.length) {
+      // 먼저 다 된 것을 고르고, 부르기 직전에 아직 남아 있는지 봄: 앞 콜백이 timers를 비웠으면 안 부름 [최종 검토 M1]
+      const due: { t: number; f: () => void }[] = [];
+      for (const t of this.timers) if ((t.t -= dt) <= 0) due.push(t);
+      for (const t of due) {
+        const i = this.timers.indexOf(t);
+        if (i < 0) continue;
+        this.timers.splice(i, 1);
         t.f();
       }
     }
     if (this.phase === 'prep' && this.ff && this.ff.run(PREP_BUDGET)) {
       const f = this.afterPrep;
+      const ok = this.ff.ok;
       this.ff = null;
       this.afterPrep = null;
       this.screen.setRig(this.screen.rig);
+      // 자동 운전이 그 자리에 못 감 (코스·계획이 바뀐 경우): 엉뚱한 자리에서 시작하지 않고 목록으로 [최종 검토 M7]
+      if (!ok) return this.mode === 'tutorial' ? this.showLessons() : this.showPick();
       f?.();
     } else if (this.phase === 'check' && this.check) {
       for (const e of this.check.step(dt)) {
@@ -353,7 +403,6 @@ export class ModeApp {
           this.screen.toast('출발 신호');
           return;
         }
-        this.overlay(checkHtml(this.check, this.mode));
       }
     } else if (this.phase === 'drive' || this.phase === 'demo') this.panel();
   }
@@ -382,7 +431,7 @@ export class ModeApp {
       return;
     }
     if (this.mode === 'practice') {
-      const failed = this.screen.judge.engine.disqualifications().length > 0;
+      const failed = this.failedRun;
       const g = failed ? '실격이 났어요. 계속 가거나 메뉴에서 다시 하기' : (STAGE_GUIDE[this.screen.judge.stage] ?? '');
       if (g !== this.guideKey) {
         this.guideKey = g;

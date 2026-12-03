@@ -75,7 +75,7 @@ function segHitsBox(a: P, b: P, r: Box): boolean {
 
 const LINE_NAME: Record<LineId, string> = {
   ring: '링 바깥 선',
-  island: '안쪽 섬 선',
+  island: '안쪽 모서리 선', // [초심자 검수 2026-12-04] '섬'은 학원 말이라 화면엔 풀어 씀
   stub: '하차 통로 선',
   unload: '화물하차선',
   box: '출발 구역 선',

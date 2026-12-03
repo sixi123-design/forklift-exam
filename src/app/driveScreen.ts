@@ -32,6 +32,8 @@ import { fixedSteps, SIM_DT } from './loop';
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 /** 시선 바뀔 때 따라가는 시간 상수 (s) */
 const GAZE_T = 0.3;
+/** 몸 내밀기를 저절로 푸는 속도 (m/s) [가정: 꽂을 때 크리프(약 0.35m/s)의 두 배쯤] [강사 검토 2026-12-04: 달릴 때는 고개를 안으로] */
+export const LEAN_MAX_SPEED = 0.8;
 
 export class DriveScreen {
   /** 이번 판: 코스·차·마스트(출발 원위치에선 포크를 땅에)·짐·판정 */
@@ -81,6 +83,8 @@ export class DriveScreen {
   onStep: ((ev: JudgeEvent[], dt: number) => void) | null = null;
   /** 실격 알림을 띄울지 (배우기는 레슨 판에 띄움) */
   failToasts = true;
+  /** 끝에 합격·불합격 알림 (채점하는 모드만) */
+  finishToast = true;
   /** 실제 시험 감독관 (없으면 null) */
   examiner: ExaminerView | null = null;
   private scene: THREE.Scene;
@@ -96,6 +100,11 @@ export class DriveScreen {
   private debug = new URLSearchParams(location.search).has('debug');
   private fpsAcc = 0;
   private fpsN = 0;
+  /** 감독관이 보는 곳 (프레임마다 새로 만들지 않음) */
+  private exLook = new THREE.Vector3();
+  /** 레버 끝 글자를 마지막으로 쓴 방향 설정 (바뀔 때만 다시 씀) */
+  private flipShown: boolean | null = null;
+  private parkShown: boolean | null = null;
 
   constructor(scene: THREE.Scene, q: QLevel) {
     this.scene = scene;
@@ -122,6 +131,9 @@ export class DriveScreen {
     this.auto = null;
     this.acc = 0;
     this.lean = false;
+    // 지난 판의 뒤돌아보기 시선·깜빡이는 선을 끌고 오지 않음 [최종 검토 M10]
+    this.gaze = { yaw: 0, pitch: -0.15, ex: 0, ey: 0, ez: 0 };
+    this.course.update(10);
     this.course.setDrum(0, r.load.drum.dir, false);
     this.drumDrawn = false;
     this.read();
@@ -131,11 +143,14 @@ export class DriveScreen {
   /** 실제 시험 감독관 세우기·치우기 (출발 구역 옆 둘 + 하차 통로 옆 하나, 라인 밖) */
   setExaminer(on: boolean) {
     if (!on) {
-      if (this.examiner) this.scene.remove(this.examiner.group);
+      if (this.examiner) {
+        this.scene.remove(this.examiner.group);
+        this.examiner.dispose();
+      }
       this.examiner = null;
       return;
     }
-    if (this.examiner) return;
+    if (this.examiner) return this.examiner.reset();
     const D = this.c.D;
     const zOut = COURSE_D.BOX_BOT * D + 1.3; // [가정] 박스 아래 라인에서 1.3m 밖
     const std = this.c.stdPallet.c;
@@ -214,6 +229,11 @@ export class DriveScreen {
       this.simStep();
       this.blend.after(this.cur);
     }
+    // 몸 내밀기는 서 있거나 천천히 꽂을 때만: 달리면 저절로 풀고 한 줄
+    if (this.lean && Math.abs(v.speed) > LEAN_MAX_SPEED) {
+      this.lean = false;
+      this.toast('달릴 땐 고개를 안으로');
+    }
     const b = this.paused ? this.blend.blend(this.cur, 1) : this.blend.blend(this.cur, this.acc / SIM_DT);
     this.fork.setPose({ x: b.x, z: b.z, heading: b.heading, steer: b.steer, roll: b.roll, lift: b.lift, tilt: b.tilt, wheel: v.wheelAngle, liftLever: mast.input.lift, tiltLever: mast.input.tilt });
     this.drawLoad(b);
@@ -221,7 +241,7 @@ export class DriveScreen {
     this.clock += dt;
     if (this.examiner) {
       const p = this.fork.root.position;
-      this.examiner.update(dt, this.clock, new THREE.Vector3(p.x, 0.6, p.z));
+      this.examiner.update(dt, this.clock, this.exLook.set(p.x, 0.6, p.z));
     }
     this.camAt(dt, aspect);
     this.hud(dt);
@@ -253,7 +273,7 @@ export class DriveScreen {
         this.failShown = true;
         buzz([40, 30, 40]);
         if (this.failToasts) this.toast(`${e.v.title} · 실격`);
-      } else if (e.t === 'finish' && !failed && this.failToasts) {
+      } else if (e.t === 'finish' && !failed && this.failToasts && this.finishToast) {
         // 같은 스텝에 실격이 났으면 실격 알림이 남음 (실격과 합격이 같이 뜨지 않음)
         this.toast(e.result.pass ? '과제 끝 · 합격' : '과제 끝 · 불합격');
       }
@@ -322,6 +342,22 @@ export class DriveScreen {
     const v = this.v;
     for (const b of document.querySelectorAll<HTMLButtonElement>('#gear-box [data-gear]')) b.classList.toggle('on', b.dataset.gear === v.gear);
     $('btn-park').classList.toggle('on', v.parking);
+    if (v.parking !== this.parkShown) {
+      this.parkShown = v.parking;
+      $('park-st').textContent = v.parking ? '걸림' : '풀림';
+    }
+    const flip = loadFlag(LEVER_FLIP_KEY, false);
+    if (flip !== this.flipShown) {
+      this.flipShown = flip;
+      // 레버 위 끝(밀기)·아래 끝(당기기)에 하는 일: 기본은 당기면 포크 올림·마스트 뒤로
+      const words = (el: string, pull: string, push: string) => {
+        const e = $(el);
+        e.querySelector('.lv-top')!.textContent = flip ? pull : push;
+        e.querySelector('.lv-bot')!.textContent = flip ? push : pull;
+      };
+      words('lever-lift', '올림', '내림');
+      words('lever-tilt', '뒤로', '앞으로');
+    }
     $('btn-lean').classList.toggle('on', this.lean);
     $('btn-view').classList.toggle('on', this.chase);
     const side = Math.abs(v.steer) >= FORKLIFT.maxSteer - 1e-3 ? Math.sign(v.steer) : 0;

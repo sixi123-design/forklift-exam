@@ -69,13 +69,23 @@ button {
   background: rgba(29, 29, 34, 0.08);
 }
 .gear button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   width: 44px;
   height: 44px;
+  padding: 0;
   border: 0;
   border-radius: 8px;
   background: transparent;
   color: var(--dim);
-  font: 800 18px var(--font);
+  font: 800 17px/1 var(--font);
+}
+/* F·N·R 아래 한글 (초심자 검수: 기호만으로는 모름) */
+.gear button small {
+  margin-top: 2px;
+  font: 700 10px/1 var(--font);
 }
 .gear button.on {
   background: #fff;
@@ -115,6 +125,14 @@ button {
 }
 #btn-park.on i {
   background: var(--c-brake);
+}
+/* 주차브레이크 상태 말: 걸림/풀림 (버튼인지 상태인지 헷갈리지 않게) */
+#park-st {
+  font-weight: 800;
+  color: var(--dim);
+}
+#btn-park.on #park-st {
+  color: #a23a2f;
 }
 
 /* 핸들: 손가락으로 원을 그리듯 돌림 (굴착앱 SteeringWheel) */
@@ -309,6 +327,24 @@ button {
 .lever.active .knob {
   transition: none;
 }
+/* 레버 두 끝: 밀면(위)·당기면(아래) 하는 일 */
+.lv-top,
+.lv-bot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  text-align: center;
+  color: var(--ink);
+  font: 800 11px/1 var(--font);
+  text-shadow: 0 0 3px rgba(247, 245, 239, 0.95);
+  pointer-events: none;
+}
+.lv-top {
+  top: 5px;
+}
+.lv-bot {
+  bottom: 5px;
+}
 .lever .lab {
   padding: 1px 8px;
   border-radius: 8px;
@@ -402,6 +438,8 @@ body.has-ov .hud {
   box-sizing: border-box;
   width: min(520px, 100%);
   max-height: 100%;
+  /* 가로 낮은 화면: 잘리지 않고 안에서 스크롤 (초심자 검수) */
+  overflow-y: auto;
   padding: 14px 16px;
   border-radius: 16px;
   background: var(--paper);
@@ -488,28 +526,40 @@ body.has-ov .hud {
   padding: 0;
   list-style: none;
   display: grid;
-  gap: 6px;
+  gap: 12px;
 }
-.check-list li {
+.check-list .ck {
   display: flex;
   align-items: center;
   gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgba(29, 29, 34, 0.14);
   color: var(--dim);
   font: 600 14px var(--font);
+  text-align: left;
 }
-.check-list li b {
+.check-list .ck b {
+  flex: none;
   min-width: 88px;
   color: var(--ink);
   font: 800 15px var(--font);
 }
-.check-list li i {
+.check-list .ck i {
   flex: none;
   width: 18px;
   height: 18px;
   border-radius: 50%;
   box-shadow: inset 0 0 0 2px #b9b7b0;
 }
-.check-list li.on i {
+.check-list .ck.on {
+  background: rgba(29, 29, 34, 0.04);
+}
+.check-list .ck.on i {
   background: var(--c-f);
   box-shadow: inset 0 0 0 2px var(--ink);
 }
@@ -535,6 +585,43 @@ body.has-ov .hud {
 }
 .sheet-card .card-title {
   margin: 0;
+}
+.sheet {
+  padding: max(10px, env(safe-area-inset-top)) 12px max(10px, env(safe-area-inset-bottom));
+  box-sizing: border-box;
+}
+.sheet-card .card-sub {
+  margin: -6px 0 0;
+}
+/* 가로: 구간 목록은 두 줄로 (위아래가 잘리지 않게) */
+@media (orientation: landscape) {
+  .sheet-card.sections {
+    grid-template-columns: 1fr 1fr;
+    width: min(460px, 90vw);
+  }
+  .sheet-card.sections .card-title,
+  .sheet-card.sections .card-sub,
+  .sheet-card.sections .ghost {
+    grid-column: 1 / -1;
+  }
+}
+/* 레슨 목록: 번호와 끝냄 표시 */
+.pick-row .no {
+  font-style: normal;
+  margin-right: 6px;
+  color: var(--dim);
+}
+.pick-row .tag {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: rgba(47, 107, 58, 0.14);
+  color: #2f6b3a;
+  font: 700 12px var(--font);
+}
+.pick-row .rec {
+  background: var(--ink);
+  color: #fff;
 }
 /* 레슨 판: 위 띠 아래 가운데 */
 .lesson {
@@ -668,15 +755,13 @@ body[data-phase='drive'] .lesson:not([hidden]) ~ .toast {
   color: var(--dim);
 }
 .rr-sheet td {
-  text-align: right;
+  text-align: left;
 }
-.rr-sheet td small {
-  color: var(--dim);
+.rr-sheet td.ok {
+  color: #2f6b3a;
 }
-.rr-sheet tr.sum th,
-.rr-sheet tr.sum td {
-  border-top: 1px solid rgba(29, 29, 34, 0.2);
-  color: var(--ink);
+.rr-sheet td.no {
+  color: #a23a2f;
 }
 .rr-main {
   padding: 10px 12px;

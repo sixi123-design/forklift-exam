@@ -767,6 +767,17 @@ export class ExaminerView {
     p.raiseTarget = 0;
     p.watch.visible = false;
   }
+  /** 새 판: 모두 팔 내리고 준비 자세도 풂 (다시 하기에서 지난 판의 실격 신호가 남지 않게) */
+  reset() {
+    this.people.forEach((p, i) => {
+      this.lower(i);
+      p.readyTarget = 0;
+    });
+  }
+  /** 치울 때: 합친 지오메트리 반납 (재질은 toon() 캐시라 그대로) */
+  dispose() {
+    this.group.traverse((o) => (o as THREE.Mesh).isMesh && (o as THREE.Mesh).geometry.dispose());
+  }
   nearest(at: { x: number; z: number }): number {
     let best = 0;
     let bd = Infinity;

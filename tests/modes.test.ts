@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { menu, type Phase } from '../src/app/flow';
 import { canStart, MODE_ORDER, MODE_SPECS, SECTIONS } from '../src/app/modes';
-import { CHECK_ITEMS, CHECK_TOTAL, SIGNAL_DELAY, StartCheck } from '../src/sim/startCheck';
+import { CHECK_ITEMS, SIGNAL_DELAY, StartCheck } from '../src/sim/startCheck';
 import { MARKS } from '../src/dev/autopilot';
 
 const PHASES: Phase[] = ['pick', 'lessons', 'prep', 'check', 'drive', 'demo', 'result'];
@@ -31,14 +31,17 @@ test('modes: timing only in exam modes, examiner only in the real exam, one gate
   for (const s of SECTIONS) if (s.from) expect(MARKS).toContain(s.from);
 });
 
-test('start check: items in order, ready only after the check, signal after the hand goes up', () => {
+test('start check: items start unchecked, the user ticks each, ready only after all, signal after the hand goes up', () => {
   const c = new StartCheck();
+  // 저절로 켜지지 않음 [초심자 검수 2026-12-04]
+  for (let t = 0; t < 5; t += 1 / 60) c.step(1 / 60);
+  expect(c.done).toEqual([]);
   expect(c.ready()).toBe(false);
-  const seen: string[] = [];
-  let signal = false;
-  for (let t = 0; t < CHECK_TOTAL + 0.05; t += 1 / 60) for (const e of c.step(1 / 60)) e.t === 'item' ? seen.push(e.key) : e.t === 'signal' && (signal = true);
-  expect(seen).toEqual(CHECK_ITEMS.map((i) => i.key));
-  expect(signal).toBe(false);
+  for (const i of CHECK_ITEMS.slice(0, -1)) expect(c.tick(i.key)).toBe(true);
+  expect(c.tick(CHECK_ITEMS[0].key)).toBe(false);
+  expect(c.ready()).toBe(false);
+  c.tick(CHECK_ITEMS[CHECK_ITEMS.length - 1].key);
+  expect(c.done).toEqual(CHECK_ITEMS.map((i) => i.key));
   // 기다려도 신호 없음: 수험자가 준비를 알려야 함
   for (let t = 0; t < 5; t += 1 / 60) c.step(1 / 60);
   expect(c.signaled).toBe(false);
@@ -52,4 +55,6 @@ test('start check: items in order, ready only after the check, signal after the 
   expect(c.signaled).toBe(true);
   expect(at).toBeGreaterThanOrEqual(SIGNAL_DELAY - 0.05);
   for (const i of CHECK_ITEMS) expect(i.label + i.note).not.toMatch(/\d/);
+  // [강사 검토 2026-12-04] 작업복장 품목
+  expect(CHECK_ITEMS[0].note).toContain('긴바지');
 });

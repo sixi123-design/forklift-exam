@@ -14,29 +14,42 @@ const esc = (t: string) => t.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 export function pickHtml(): string {
   const rows = MODE_ORDER.map((k) => {
     const s = MODE_SPECS[k];
-    return `<button class="pick-row" data-act="mode" data-mode="${k}"><b>${esc(s.title)}</b><span>${esc(s.sub)}</span></button>`;
+    // [초심자 검수 2026-12-04] 처음 온 사람에게 어디부터인지 하나
+    const rec = k === 'tutorial' ? '<span class="tag rec">처음이면 여기부터</span>' : '';
+    return `<button class="pick-row" data-act="mode" data-mode="${k}"><b>${esc(s.title)}${rec}</b><span>${esc(s.sub)}</span></button>`;
   }).join('');
   return `<div class="card pick"><p class="card-title">무엇을 할까요</p><div class="pick-list">${rows}</div></div>`;
 }
 
-export function lessonsHtml(lessons: readonly { id: string; title: string; sub: string }[]): string {
-  const rows = lessons.map((l) => `<button class="pick-row" data-act="lesson" data-id="${esc(l.id)}"><b>${esc(l.title)}</b><span>${esc(l.sub)}</span></button>`).join('');
-  return `<div class="card pick"><p class="card-title">배우기</p><div class="pick-list">${rows}</div><div class="actions"><button class="btn" data-act="pick">${ACTION_LABEL.pick}</button></div></div>`;
+/** 레슨 목록: 차례 번호(1부터)와 직접 끝낸 레슨 표시 (practiceLog) [초심자 검수 2026-12-04] */
+export function lessonsHtml(lessons: readonly { id: string; title: string; sub: string }[], done: ReadonlySet<string> = new Set()): string {
+  const rows = lessons
+    .map((l, i) => `<button class="pick-row" data-act="lesson" data-id="${esc(l.id)}"><b><i class="no">${i + 1}</i>${esc(l.title)}${done.has(l.id) ? '<span class="tag">끝냄</span>' : ''}</b><span>${esc(l.sub)}</span></button>`)
+    .join('');
+  return `<div class="card pick"><p class="card-title">배우기</p><p class="card-sub">위에서부터 차례로 해요</p><div class="pick-list">${rows}</div><div class="actions"><button class="btn" data-act="pick">${ACTION_LABEL.pick}</button></div></div>`;
 }
 
 export function prepHtml(what: string): string {
-  return `<div class="card small"><p class="card-title">${esc(what)}</p><p class="card-sub">자리를 만드는 중이에요</p><div class="actions"><button class="btn" data-act="pick">${ACTION_LABEL.pick}</button></div></div>`;
+  return `<div class="card small"><p class="card-title">${esc(what)}</p><p class="card-sub">그 자리까지 차를 옮기는 중이에요. 곧 시작해요</p><div class="actions"><button class="btn" data-act="pick">${ACTION_LABEL.pick}</button></div></div>`;
 }
 
-/** 시작 점검 판. ready = 손을 들었음 (신호 기다림) */
+/**
+ * 시작 점검 판: 항목을 하나씩 눌러 확인 → 손 들기 (감독관에게 준비됐다고 알림) → 신호 기다림.
+ * [초심자 검수 2026-12-04] 저절로 켜지지 않음, 기다리는 동안 무슨 일인지 한 줄.
+ */
 export function checkHtml(c: StartCheck, mode: ModeKey): string {
   const done = new Set(c.done);
-  const rows = CHECK_ITEMS.map((i) => `<li class="${done.has(i.key) ? 'on' : ''}"><i></i><b>${esc(i.label)}</b><span>${esc(i.note)}</span></li>`).join('');
   const waiting = c.readyAt >= 0;
+  const rows = CHECK_ITEMS.map((i) => `<li><button class="ck${done.has(i.key) ? ' on' : ''}" data-act="tick" data-key="${i.key}"${waiting ? ' disabled' : ''}><i></i><b>${esc(i.label)}</b><span>${esc(i.note)}</span></button></li>`).join('');
+  const sub = waiting
+    ? '손을 들었어요. 감독관이 보고 곧 출발 신호를 줘요'
+    : c.canReady
+      ? '다 됐으면 손을 들어 감독관에게 알려요'
+      : '타기 전에 하나씩 눌러 확인해요';
   const btn = waiting
-    ? '<p class="card-sub wait">감독관 신호를 기다려요</p>'
+    ? '<p class="card-sub wait">신호가 나면 주차브레이크부터 풀어요</p>'
     : `<button class="btn go" data-act="ready"${c.canReady ? '' : ' disabled'}>준비 끝 · 손 들기</button>`;
-  return `<div class="card check"><p class="card-title">${esc(MODE_SPECS[mode].title)} · 시작 점검</p><ul class="check-list">${rows}</ul><div class="actions">${btn}<button class="btn" data-act="pick">${ACTION_LABEL.pick}</button></div></div>`;
+  return `<div class="card check"><p class="card-title">${esc(MODE_SPECS[mode].title)} · 시작 점검</p><p class="card-sub">${sub}</p><ul class="check-list">${rows}</ul><div class="actions">${btn}<button class="btn" data-act="pick">${ACTION_LABEL.pick}</button></div></div>`;
 }
 
 export function sheetHtml(actions: Action[]): string {
@@ -46,12 +59,13 @@ export function sheetHtml(actions: Action[]): string {
 
 export function sectionsHtml(): string {
   const b = SECTIONS.map((s, i) => `<button class="btn" data-act="from" data-i="${i}">${esc(s.title)}</button>`).join('');
-  return `<div class="card sheet-card"><p class="card-title">구간 다시 하기</p>${b}<button class="btn ghost" data-act="close">닫기</button></div>`;
+  return `<div class="card sheet-card sections"><p class="card-title">구간 다시 하기</p><p class="card-sub">고른 곳까지 차를 옮겨 놓고 거기서부터 해요</p>${b}<button class="btn ghost" data-act="close">닫기</button></div>`;
 }
 
 /** 연습 시험 길잡이: 지금 할 일 (공개문제 작업 순서) */
 export const STAGE_GUIDE: Partial<Record<Stage, string>> = {
-  toStart: '포크를 들고 출발선을 넘어요',
+  // [초심자 검수 2026-12-04] 첫 행동 순서 (강사 검토 출발 순서와 같게)
+  toStart: '주차브레이크 풀기 → 포크 정강이 높이 → F → 출발',
   load1: '드럼통 위 파렛트 상차',
   courseFwd: '전진 코스로 하차 통로까지',
   unload: '표준 파렛트 위에 하차',
@@ -75,11 +89,12 @@ export interface LessonPanel {
 }
 export function lessonPanelHtml(p: LessonPanel): string {
   const note = p.note ? `<p class="ls-note">${esc(p.note)}</p>` : '';
-  const tag = p.demo ? '<span class="ls-tag">시범</span>' : '';
+  const tag = p.demo ? '<span class="ls-tag">시범 · 보기만 해요</span>' : '';
   let btns: string;
   if (p.demo) btns = `<button class="btn" data-act="stopDemo">${ACTION_LABEL.stopDemo}</button>`;
   else if (p.cleared) btns = `${p.hasNext ? '<button class="btn go" data-act="next">다음 레슨</button>' : ''}<button class="btn" data-act="retry">${ACTION_LABEL.retry}</button><button class="btn" data-act="lessons">${ACTION_LABEL.lessons}</button>`;
   else btns = `${p.canDemo ? `<button class="btn" data-act="demo">${ACTION_LABEL.demo}</button>` : ''}`;
-  const slow = `<button class="btn${p.slow ? ' on' : ''}" data-act="slow">천천히</button>`;
+  // [초심자 검수 2026-12-04] '천천히'만으로는 무엇이 느려지는지 모름
+  const slow = `<button class="btn${p.slow ? ' on' : ''}" data-act="slow">${p.slow ? '보통 속도로' : '시간 천천히'}</button>`;
   return `<p class="ls-title">${tag}${esc(p.title)}</p><p class="ls-text">${esc(p.text)}</p>${note}<div class="ls-btns">${btns}${slow}</div>`;
 }

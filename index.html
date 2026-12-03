@@ -14,11 +14,11 @@
     <div class="hud" id="hud">
       <div class="top-bar">
         <div class="gear" id="gear-box" role="group" aria-label="전후진">
-          <button data-gear="F">F</button>
-          <button data-gear="N">N</button>
-          <button data-gear="R">R</button>
+          <button data-gear="F">F<small>전진</small></button>
+          <button data-gear="N">N<small>중립</small></button>
+          <button data-gear="R">R<small>후진</small></button>
         </div>
-        <button class="chip" id="btn-park"><i></i>주차<span class="long">브레이크</span></button>
+        <button class="chip" id="btn-park"><i></i>주차<span class="long">브레이크</span><b id="park-st">걸림</b></button>
         <button class="chip" id="btn-lean">몸 내밀기</button>
         <button class="chip" id="btn-view">시점</button>
         <button class="chip" id="btn-menu">메뉴</button>
@@ -37,8 +37,8 @@
         <span class="wh-end">끝</span>
       </div>
       <div class="ctl levers" id="levers">
-        <div class="lever" id="lever-lift"><div class="lv-track"><div class="knob"></div></div><span class="lab">리프트</span></div>
-        <div class="lever" id="lever-tilt"><div class="lv-track"><div class="knob"></div></div><span class="lab">틸트</span></div>
+        <div class="lever" id="lever-lift"><div class="lv-track"><span class="lv-top"></span><span class="lv-bot"></span><div class="knob"></div></div><span class="lab">리프트</span></div>
+        <div class="lever" id="lever-tilt"><div class="lv-track"><span class="lv-top"></span><span class="lv-bot"></span><div class="knob"></div></div><span class="lab">틸트·기울기</span></div>
       </div>
       <div class="ctl pedals" id="pedals">
         <button class="pedal brake" id="pedal-brake"><i></i><span class="lab">브레이크</span></button>
