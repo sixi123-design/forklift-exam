@@ -81,7 +81,8 @@ export class HomeUi {
     this.settings = false;
     this.resetArmed = false;
     this.modal(null);
-    this.app.refreshHome();
+    // 운전 중 설정에서 코드를 넣어 열렸으면 비동기로 여기 옴: 운전도 다시 감 [최종 검토 I2]
+    this.app.modalClosed();
   }
 
   // ---------- 결제 창 ----------

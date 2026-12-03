@@ -123,3 +123,49 @@ describe('문 하나 (ModeApp.begin)', () => {
     expect(modal().innerHTML).not.toContain('payBuy');
   });
 });
+
+describe('운전 중 설정 [8차, 최종 검토 I2·M4]', () => {
+  beforeEach(() => vi.resetModules());
+
+  it('메뉴 → 설정은 멈춘 채, 닫으면 다시 감, 레버 방향을 따라감', async () => {
+    const { app } = await boot(false);
+    app.begin('free');
+    const scr = app.screen as unknown as { paused: boolean };
+    scr.paused = false;
+    (app as unknown as { openMenu(): void }).openMenu();
+    expect(scr.paused).toBe(true);
+    app.act('settings', {});
+    expect(app.home.open).toBe(true);
+    expect(scr.paused).toBe(true);
+    app.act('setFlip', { v: '1' });
+    app.act('setClose', {});
+    expect(app.home.open).toBe(false);
+    expect(scr.paused).toBe(false);
+    expect((app as unknown as { ctx: { flip: boolean } }).ctx.flip).toBe(true);
+  });
+
+  it('설정에서 구매 코드를 넣어 열리면 (비동기 확인 뒤) 운전이 다시 감', async () => {
+    const { app } = await boot(false);
+    const { mockKey } = await import('../src/core/entitlement');
+    app.begin('free');
+    const scr = app.screen as unknown as { paused: boolean };
+    scr.paused = false;
+    (app as unknown as { openMenu(): void }).openMenu();
+    app.act('settings', {});
+    app.act('payCode', {});
+    expect(app.home.open).toBe(true);
+    await (app.home as unknown as { activate(k: string): Promise<void> }).activate(mockKey());
+    expect(app.home.open).toBe(false);
+    expect(scr.paused).toBe(false);
+    expect(app.phase).toBe('drive');
+  });
+
+  it('실제 시험은 메뉴·설정에서도 안 멈춤 (시계가 감)', async () => {
+    const { app } = await boot(true);
+    app.begin('exam', { skipCheck: true });
+    const scr = app.screen as unknown as { paused: boolean };
+    scr.paused = false;
+    (app as unknown as { openMenu(): void }).openMenu();
+    expect(scr.paused).toBe(false);
+  });
+});
