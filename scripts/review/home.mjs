@@ -95,7 +95,7 @@ try {
     check(/무료/.test(await card('tutorial')) && /처음이면 여기부터/.test(await card('tutorial')), 'tutorial: free, first-timer tag');
     check(/무료/.test(await card('free')), 'free practice: free');
     check(/오늘 무료 1판/.test(await card('practice')), 'practice exam: today free run');
-    check(/이용권/.test(await card('exam')), 'real exam: pass needed');
+    check(/유료 · 한 번 사면 계속/.test(await card('exam')), 'real exam: says paid in plain words');
     check(!/원/.test(home), 'no price on the home');
     check(await b.js(`!!document.querySelector('#ov [data-act="payCode"]')`), 'purchase code link on the home');
     check(await b.js(`document.querySelector('#hud') && getComputedStyle(document.querySelector('#hud')).visibility === 'hidden'`), 'driving controls hidden on the home');
@@ -113,6 +113,8 @@ try {
     await toHome();
     await b.tap('[data-act="mode"][data-mode="free"]');
     check(await waitPhase('drive'), 'free practice opens without a pass');
+    await b.sleep(200);
+    check(/주차브레이크 풀기/.test(await b.js(`document.querySelector('#guide').hidden ? '' : document.querySelector('#guide').textContent`)), 'free practice: one-line start guide');
     await shot(`${tag}-02-free-drive`);
     await toHome();
     check((await phase()) === 'pick', 'menu → home');
@@ -120,9 +122,10 @@ try {
     // ---- 유료 문: 실제 시험
     await b.tap('[data-act="mode"][data-mode="exam"]');
     let m = await modal();
-    check((await phase()) === 'pick' && /실제 시험 · 연습 시험 열기/.test(m), 'exam locked → pay sheet over the home');
+    check((await phase()) === 'pick' && /유료 모드 열기/.test(m), 'exam locked → pay sheet over the home');
     check(/9,900원 결제하기/.test(m) && m.split('원').length === 2, 'price only on the buy button');
     check(/테스트 결제 · 실제 결제 아님/.test(m), 'virtual payment says it is a test');
+    check(await b.js(`getComputedStyle(document.querySelector('.pw-test')).color !== 'rgb(163, 38, 27)'`), 'test note is calm (not a red warning)');
     check(!/오늘 무료 1판 하기/.test(m), 'no free run for the real exam');
     check(!/배점|점수/.test(m), 'no score talk on the pay sheet');
     await shot(`${tag}-03-pay-exam`);
@@ -136,7 +139,7 @@ try {
     await shot(`${tag}-03b-pay-code-wrong`);
     await lint('pay code');
     await b.tap('#modal [data-act="payBack"]');
-    check(/실제 시험 · 연습 시험 열기/.test(await modal()), 'back → offer');
+    check(/유료 모드 열기/.test(await modal()), 'back → offer');
     await b.tap('#modal [data-act="payClose"]');
     check((await modal()) === '' && (await phase()) === 'pick', 'close → home (not stuck)');
     // 주소로 우회: ?mode=exam
@@ -152,7 +155,7 @@ try {
     // ---- 연습 시험: 오늘 무료 1판
     await b.tap('[data-act="mode"][data-mode="practice"]');
     m = await modal();
-    check(/연습 시험 · 실제 시험 열기/.test(m) && /오늘 무료 1판 하기/.test(m), 'practice → offer with today free run');
+    check(/유료 모드 열기/.test(m) && /오늘 무료 1판 하기/.test(m), 'practice → offer with today free run (same title)');
     await shot(`${tag}-04-pay-free`);
     await lint('pay free');
     await digits('pay free');
@@ -164,6 +167,12 @@ try {
     check((await phase()) === 'check', 'retry before the run counts → same free run');
     await tickAll();
     check(await waitPhase('drive', 4000), 'free run: drive after the signal');
+    await b.sleep(150);
+    check(await b.js(`!document.querySelector('#toast').hidden && document.querySelector('#guide').hidden`), 'start-signal toast alone (guide waits)');
+    await shot(`${tag}-04b-signal-toast`);
+    await b.sleep(1600);
+    check(await b.js(`document.querySelector('#toast').hidden && !document.querySelector('#guide').hidden`), 'guide line after the toast');
+    await shot(`${tag}-04c-guide`);
     await b.js('__fk.simSteps(300)');
     check((await b.js(`localStorage.getItem('fk-daily-pass')`)) === null, 'five seconds in: not used yet');
     await b.tap('#btn-menu');
@@ -182,7 +191,7 @@ try {
     await lint('pay used');
     await b.tap('#modal [data-act="payClose"]');
     const pc = await card('practice');
-    check(/이용권/.test(pc) && /오늘 무료판은 썼어요/.test(pc), 'home: practice now needs a pass, says used today');
+    check(/유료/.test(pc) && /오늘 무료판은 썼어요/.test(pc), 'home: practice now needs a pass, says used today');
     await shot(`${tag}-07-home-used`);
     await lint('home used');
     await digits('home used');
@@ -199,8 +208,8 @@ try {
     check(await waitPhase('drive', 4000), 'exam: drive after the signal');
     await toHome();
     // 이용권: 잠김 표시 없음, 연습 시험도 바로
-    check(!/이용권$|오늘 무료/.test(await card('practice')) && !/이용권/.test(await card('exam')), 'home with a pass: no lock tags');
-    check(/이용권 열림/.test(await b.js(`document.querySelector('#ov').innerText`)), 'home says the pass is open');
+    check(!/유료|오늘 무료/.test(await card('practice')) && !/유료/.test(await card('exam')), 'home with a pass: no lock tags');
+    check(/유료 모드 열림/.test(await b.js(`document.querySelector('#ov').innerText`)), 'home says the pass is open');
     await b.js(`localStorage.setItem('fk-lessons', '["levers","straight"]'); __app.refreshHome()`);
     check(/이어서: 상차/.test(await card('tutorial')), 'lesson progress: next lesson by name');
     await b.js(`localStorage.setItem('fk-recent', JSON.stringify({course:[{pass:false,issue:'라인 터치',lesson:'fwd'},{pass:false,issue:'라인 터치',lesson:'fwd'}]})); __app.refreshHome()`);
@@ -231,8 +240,13 @@ try {
     await b.tap('#modal [data-act="setQ"][data-v="1"]');
     check((await b.js(`localStorage.getItem('fk-q')`)) === '0', 'quality: smooth saved');
     await b.tap('#modal [data-act="reset"]');
-    check(/한 번 더 누르면 지워요/.test(await modal()) && !!(await b.js(`localStorage.getItem('fk-lessons')`)), 'reset asks once more');
+    check(/지울까요/.test(await modal()) && !!(await b.js(`localStorage.getItem('fk-lessons')`)), 'reset asks in the sheet first');
+    await shot(`${tag}-10b-settings-confirm`);
+    await lint('settings confirm');
+    await b.tap('#modal [data-act="resetNo"]');
+    check(!!(await b.js(`localStorage.getItem('fk-lessons')`)) && !/지울까요/.test(await modal()), 'reset: cancel keeps the record');
     await b.tap('#modal [data-act="reset"]');
+    await b.tap('#modal [data-act="resetYes"]');
     check(!(await b.js(`localStorage.getItem('fk-lessons')`)) && !(await b.js(`localStorage.getItem('fk-recent')`)), 'reset clears lessons and recent runs');
     check(!!(await b.js(`localStorage.getItem('fk-license')`)) && !!(await b.js(`localStorage.getItem('fk-daily-pass')`)), 'reset keeps the pass and the daily free run');
     await shot(`${tag}-11-settings-changed`);

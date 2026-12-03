@@ -21,15 +21,16 @@ describe('홈', () => {
     expect(text(h)).not.toMatch(BANNED);
   });
 
-  it('무료·유료 표: 이용권 없을 때 배우기·자유 연습 무료, 연습 시험 오늘 무료 1판, 실제 시험 이용권', () => {
+  it('무료·유료 표: 이용권 없을 때 배우기·자유 연습 무료, 연습 시험 오늘 무료 1판, 실제 시험 유료', () => {
     const h = homeHtml(H());
     const card = (m: string) => text(h.split(`data-mode="${m}"`)[1].split('</button>')[0]);
     expect(card('tutorial')).toContain('무료');
     expect(card('free')).toContain('무료');
     expect(card('practice')).toContain('오늘 무료 1판');
-    expect(card('exam')).toContain('이용권');
+    expect(card('exam')).toContain('유료 · 한 번 사면 계속');
+    expect(card('exam')).not.toMatch(/\d/);
     const used = homeHtml(H({ passLeft: false }));
-    expect(text(used.split('data-mode="practice"')[1].split('</button>')[0])).toMatch(/이용권.*오늘 무료판은 썼어요/);
+    expect(text(used.split('data-mode="practice"')[1].split('</button>')[0])).toMatch(/유료.*오늘 무료판은 썼어요/);
   });
 
   it('이용권이 있으면 잠김 표시 없이, 구매자 표시', () => {
@@ -84,9 +85,11 @@ describe('결제 창', () => {
     expect(text(h)).not.toMatch(BANNED);
   });
 
-  it('누른 모드가 제목 앞', () => {
-    expect(text(payHtml(P({ mode: 'exam' })))).toContain('실제 시험 · 연습 시험 열기');
-    expect(text(payHtml(P({ mode: 'practice' })))).toContain('연습 시험 · 실제 시험 열기');
+  it('제목은 어느 모드를 눌러도 같음 [초심자 검수 7차]', () => {
+    for (const mode of ['exam', 'practice'] as const) {
+      expect(text(payHtml(P({ mode })))).toContain('유료 모드 열기');
+      expect(text(payHtml(P({ mode })))).toContain('연습 시험과 실제 시험이 열려요');
+    }
   });
 
   it('무료판이 남았으면 오늘 무료 1판 하기, 썼으면 내일 다시', () => {
@@ -138,8 +141,12 @@ describe('설정', () => {
     expect(h).toMatch(/data-act="setSound" data-v="1"[^>]*aria-pressed="true"/);
   });
 
-  it('기록 지우기는 두 번 눌러야', () => {
-    expect(text(settingsHtml(S({ resetArmed: true })))).toContain('한 번 더 누르면 지워요');
+  it('기록 지우기는 창 안에서 한 번 더 확인 (지우기 · 그만두기)', () => {
+    const h = settingsHtml(S({ resetArmed: true }));
+    expect(text(h)).toContain('지울까요');
+    expect(h).toContain('data-act="resetYes"');
+    expect(h).toContain('data-act="resetNo"');
+    expect(settingsHtml(S())).not.toContain('resetYes');
   });
 
   it('진동을 못 쓰는 기기면 한 줄', () => {
@@ -147,7 +154,7 @@ describe('설정', () => {
   });
 
   it('화질 안티에일리어싱은 다음에 켤 때', () => {
-    expect(text(settingsHtml(S({ aaLater: true })))).toContain('다음에 켤 때');
+    expect(text(settingsHtml(S({ aaLater: true })))).toContain('앱을 다시 켜면 바뀌어요');
   });
 });
 

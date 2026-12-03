@@ -267,15 +267,20 @@ export class HomeUi {
         this.renderSettings();
         return true;
       case 'reset':
-        if (this.resetArmed) {
-          resetProgress();
-          this.resetArmed = false;
-          this.resetDone = true;
-          this.app.refreshHome();
-        } else {
-          this.resetArmed = true;
-          this.resetDone = false;
-        }
+        // 같은 창 안에서 확인 한 번 (브라우저 확인 창 안 씀) [초심자 검수 7차]
+        this.resetArmed = true;
+        this.resetDone = false;
+        this.renderSettings();
+        return true;
+      case 'resetYes':
+        resetProgress();
+        this.resetArmed = false;
+        this.resetDone = true;
+        this.app.refreshHome();
+        this.renderSettings();
+        return true;
+      case 'resetNo':
+        this.resetArmed = false;
         this.renderSettings();
         return true;
     }

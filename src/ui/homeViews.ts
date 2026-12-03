@@ -29,7 +29,8 @@ function tags(k: ModeKey, s: HomeState): [string, string][] {
   if (s.pro) return t;
   if (k === 'tutorial' || k === 'free') t.push(['무료', 'free']);
   else if (k === 'practice' && s.passLeft) t.push(['오늘 무료 1판', 'pass']);
-  else t.push(['이용권', 'lock']);
+  // [초심자 검수 7차] '이용권'만으로는 유료인지 모름. 가격은 결제 버튼에만 (§9)
+  else t.push(['유료 · 한 번 사면 계속', 'lock']);
   return t;
 }
 
@@ -40,7 +41,7 @@ function lessonLine(s: HomeState): string {
   const next = ls.find((l) => !l.done);
   const any = ls.some((l) => l.done);
   const say = !any ? '' : next ? `이어서: ${next.title}` : '다 끝냄 · 복습하기';
-  return `<span class="mc-prog"><span class="dots" aria-hidden="true">${dots}</span>${say ? `<em>${esc(say)}</em>` : ''}</span>`;
+  return `<span class="mc-prog"><span class="mc-k">진행</span><span class="dots" aria-hidden="true">${dots}</span>${say ? `<em>${esc(say)}</em>` : ''}</span>`;
 }
 
 export function homeHtml(s: HomeState): string {
@@ -58,8 +59,8 @@ export function homeHtml(s: HomeState): string {
     ? `<div class="home-recent"><p>${esc(s.recent.text)}</p>${s.recent.lesson ? `<button class="btn" data-act="lesson" data-id="${esc(s.recent.lesson)}">이 부분 연습</button>` : ''}</div>`
     : '';
   const buy = s.pro
-    ? `<p class="home-buyer">이용권 열림${s.buyer ? ` · 구매자 ${esc(s.buyer)}` : ''}</p>`
-    : '<button class="btn ghost" data-act="payCode">구매 코드가 있어요</button>';
+    ? `<p class="home-buyer"><span class="status">유료 모드 열림</span>${s.buyer ? ` 구매자 ${esc(s.buyer)}` : ''}</p>`
+    : '<button class="btn line" data-act="payCode">구매 코드가 있어요</button>';
   return (
     `<div class="card home">` +
     `<div class="home-top"><div class="home-name"><h1>${esc(APP_NAME)}</h1><p>지게차운전기능사 실기 · 코스운전 및 작업</p></div>` +
@@ -92,7 +93,6 @@ export interface PayState {
   busy: boolean;
 }
 
-const PAID_TITLE: Record<'practice' | 'exam', string> = { practice: '연습 시험', exam: '실제 시험' };
 
 export function payHtml(s: PayState): string {
   const x = '<button class="btn ghost pw-x" data-act="payClose">닫기</button>';
@@ -107,8 +107,6 @@ export function payHtml(s: PayState): string {
       `<div class="actions"><button class="btn" data-act="payBack">뒤로</button>${reopen}</div></div>`
     );
   }
-  const first = s.mode === 'exam' ? 'exam' : 'practice';
-  const other = first === 'exam' ? 'practice' : 'exam';
   const runs = s.usedToday
     ? '<p class="pw-runs">오늘 무료 1판을 썼어요 · 내일 다시 열려요</p>'
     : !s.free && s.runs >= 3
@@ -119,14 +117,14 @@ export function payHtml(s: PayState): string {
     .join('');
   const how = s.test ? '' : '<p class="pw-how">결제 창이 새로 열려요 · 받은 구매 코드를 넣으면 열려요</p>';
   const test = s.test
-    ? `<p class="pw-test">테스트 결제 · 실제 결제 아님${s.test === 'one' ? ' · 이번 한 판만 열려요' : ' · 테스트 코드로 열려요'}</p>`
+    ? `<p class="pw-test">개발용 테스트 결제 · 실제 결제 아님${s.test === 'one' ? ' · 이번 한 판만' : ''}</p>`
     : '';
   const free = s.free ? '<button class="btn" data-act="payFree">오늘 무료 1판 하기</button>' : '';
   return (
-    `<div class="card pay" data-step="offer">${x}<p class="card-title">${PAID_TITLE[first]} · ${PAID_TITLE[other]} 열기</p>${runs}` +
+    `<div class="card pay" data-step="offer">${x}<p class="card-title">유료 모드 열기</p><p class="card-sub pw-what">연습 시험과 실제 시험이 열려요</p>${runs}` +
     `<ul class="pw-perks">${perks}</ul><p class="pw-once">한 번 결제 · 구독 아님 · 로그인 없음</p>${how}${test}` +
     `<div class="actions">${free}<button class="btn go pw-buy" data-act="payBuy">${PRICE.toLocaleString('ko-KR')}원 결제하기</button></div>` +
-    `<button class="btn ghost pw-link" data-act="payCode">구매 코드가 있어요</button></div>`
+    `<button class="btn line pw-link" data-act="payCode">구매 코드가 있어요</button></div>`
   );
 }
 
@@ -158,18 +156,20 @@ function group(head: string, body: string, note = ''): string {
 export function settingsHtml(s: SettingsState): string {
   const qi = s.q === 'auto' ? 0 : s.q + 1;
   const buy = s.pro
-    ? `<p class="set-v">이용권 열림${s.buyer ? ` · 구매자 ${esc(s.buyer)}` : ''}</p>`
+    ? `<p class="set-v"><span class="status">유료 모드 열림</span>${s.buyer ? ` 구매자 ${esc(s.buyer)}` : ''}</p>`
     : '<button class="btn" data-act="payCode">구매 코드 넣기</button>';
   return (
     `<div class="card settings"><button class="btn ghost pw-x" data-act="setClose">닫기</button><p class="card-title">설정</p><div class="set-grid">` +
-    group('화질', seg('setQ', ['자동', '부드럽게', '보통', '선명하게'], qi), s.aaLater ? '가장자리 다듬기는 다음에 켤 때 바뀌어요' : '느리면 부드럽게') +
+    group('화질', seg('setQ', ['자동', '부드럽게', '보통', '선명하게'], qi), s.aaLater ? '일부는 앱을 다시 켜면 바뀌어요' : '느리면 부드럽게') +
     group('레버 방향', seg('setFlip', ['당기면 올림', '밀면 올림'], s.flip ? 1 : 0), '리프트는 올림, 틸트는 뒤로 기울기') +
     group('소리', seg('setSound', ['켬', '끔'], s.sound ? 0 : 1), '출발 신호 호각') +
     group('진동', seg('setBuzz', ['켬', '끔'], s.buzz ? 0 : 1), s.canBuzz ? '' : '이 기기는 진동을 못 써요') +
     group('구매', buy) +
     group(
       '배운 기록',
-      `<button class="btn${s.resetArmed ? ' warn' : ''}" data-act="reset">${s.resetArmed ? '한 번 더 누르면 지워요' : '배운 기록 지우기'}</button>`,
+      s.resetArmed
+        ? '<div class="set-confirm"><p>끝낸 레슨과 최근 시험 기록을 지울까요? 유료 모드는 그대로예요</p><div class="set-confirm-btns"><button class="btn warn" data-act="resetYes">지우기</button><button class="btn" data-act="resetNo">그만두기</button></div></div>'
+        : '<button class="btn" data-act="reset">배운 기록 지우기</button>',
       s.resetDone ? '지웠어요' : '끝낸 레슨과 최근 시험 기록을 지워요',
     ) +
     `</div></div>`

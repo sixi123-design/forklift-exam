@@ -85,7 +85,8 @@ button {
 /* F·N·R 아래 한글 (초심자 검수: 기호만으로는 모름) */
 .gear button small {
   margin-top: 2px;
-  font: 700 10px/1 var(--font);
+  /* 7차 초심자 검수: 10px은 안 읽힘 */
+  font: 700 12px/1 var(--font);
 }
 .gear button.on {
   background: #fff;
@@ -346,10 +347,10 @@ button {
   bottom: 5px;
 }
 .lever .lab {
-  padding: 1px 8px;
+  padding: 1px 5px;
   border-radius: 8px;
   background: rgba(247, 245, 239, 0.9);
-  font: 800 12px var(--font);
+  font: 800 14px var(--font);
 }
 @media (max-height: 460px) {
   .levers {
@@ -680,8 +681,8 @@ body.has-ov .hud {
   transform: translateX(-50%);
   padding: 5px 12px;
   border-radius: 10px;
-  background: rgba(247, 245, 239, 0.9);
-  font: 700 13px var(--font);
+  background: rgba(247, 245, 239, 0.94);
+  font: 700 15px var(--font);
   white-space: nowrap;
   pointer-events: none;
 }
@@ -994,13 +995,11 @@ body[data-phase='drive'] .lesson:not([hidden]) ~ .toast {
   color: var(--dim);
   font: 600 13px var(--font);
 }
+/* 개발용 가상 결제 표시: 차분한 작은 한 줄 (공개판엔 안 나감: 배포 검사가 막음) [초심자 검수 7차] */
 .pw-test {
-  margin: 8px 0 0;
-  padding: 4px 8px;
-  border-radius: 8px;
-  box-shadow: inset 0 0 0 1px rgba(229, 72, 59, 0.5);
-  color: #a3261b;
-  font: 700 13px var(--font);
+  margin: 6px 0 0;
+  color: var(--dim);
+  font: 600 12px var(--font);
 }
 .card.pay .actions .btn {
   flex: 1 1 0;
@@ -1084,4 +1083,46 @@ body[data-phase='drive'] .lesson:not([hidden]) ~ .toast {
     grid-template-columns: 1fr 1fr;
     column-gap: 18px;
   }
+}
+
+/* 7차 고치기 (초심자 검수) */
+/* 테두리 있는 버튼: 회색 글자만이면 버튼처럼 안 보임 */
+.btn.line {
+  background: #fff;
+  box-shadow: inset 0 0 0 1.5px rgba(29, 29, 34, 0.35);
+}
+/* 상태 표시 (버튼 아님) */
+.status {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(47, 107, 58, 0.14);
+  color: #2f6b3a;
+  font: 800 13px var(--font);
+}
+.card.pay .pw-what {
+  margin: -4px 0 8px;
+}
+.pw-runs {
+  font-size: 15px;
+}
+.mc-prog .mc-k {
+  color: var(--dim);
+  font: 700 12px var(--font);
+}
+.set-confirm {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(229, 72, 59, 0.08);
+}
+.set-confirm p {
+  margin: 0 0 8px;
+  font: 700 13px var(--font);
+}
+.set-confirm-btns {
+  display: flex;
+  gap: 12px;
+}
+.set-confirm-btns .btn {
+  flex: 1 1 0;
 }

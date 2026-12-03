@@ -35,7 +35,7 @@ export function checkHtml(c: StartCheck, mode: ModeKey): string {
     ? '손을 들었어요. 감독관이 보고 곧 출발 신호를 줘요'
     : c.canReady
       ? '다 됐으면 손을 들어 감독관에게 알려요'
-      : '타기 전에 하나씩 눌러 확인해요';
+      : '타기 전에 하나씩 눌러 확인해요 · 넷 다 누르면 손 들기가 켜져요';
   const btn = waiting
     ? '<p class="card-sub wait">신호가 나면 주차브레이크부터 풀어요</p>'
     : `<button class="btn go" data-act="ready"${c.canReady ? '' : ' disabled'}>준비 끝 · 손 들기</button>`;

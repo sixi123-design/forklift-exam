@@ -11,7 +11,7 @@ export const CHECK_ITEMS: readonly { key: CheckItem; label: string; note: string
   { key: 'clothes', label: '작업복장', note: '긴바지·운동화. 슬리퍼·샌들은 안 돼요' },
   { key: 'belt', label: '안전벨트', note: '딸깍 소리까지 매요' },
   { key: 'park', label: '주차브레이크', note: '걸려 있는지 봐요. 신호 뒤에 풀어요' },
-  { key: 'engine', label: '시동', note: '걸린 채 가만히 도는지(공회전) 봐요' },
+  { key: 'engine', label: '시동', note: '시동이 걸린 채 엔진이 고르게 도는지 봐요' },
 ];
 /** 손을 든 뒤 감독관 신호까지 (s) [가정] */
 export const SIGNAL_DELAY = 0.9;

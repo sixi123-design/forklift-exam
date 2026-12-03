@@ -471,14 +471,18 @@ export class ModeApp {
       this.hints(tu.cleared ? [] : (tu.current?.labels ?? []));
       return;
     }
-    if (this.mode === 'practice') {
-      const failed = this.failedRun;
-      const g = failed ? '실격이 났어요. 계속 가거나 메뉴에서 다시 하기' : (STAGE_GUIDE[this.screen.judge.stage] ?? '');
-      if (g !== this.guideKey) {
-        this.guideKey = g;
+    // 길잡이 한 줄: 연습 시험은 단계마다, 자유 연습은 출발 전 첫 행동만 [초심자 검수 7차].
+    // 알림(출발 신호·실격)이 떠 있는 동안은 숨겨 한 번에 한 줄만 [초심자 검수 7차]
+    if (this.mode === 'practice' || this.mode === 'free') {
+      const failed = this.mode === 'practice' && this.failedRun;
+      const stage = this.screen.judge.stage;
+      const g = failed ? '실격이 났어요. 계속 가거나 메뉴에서 다시 하기' : this.mode === 'free' ? (stage === 'toStart' ? (STAGE_GUIDE.toStart ?? '') : '') : (STAGE_GUIDE[stage] ?? '');
+      const show = g && $('toast').hidden ? g : '';
+      if (show !== this.guideKey) {
+        this.guideKey = show;
         const el = $('guide');
-        el.textContent = g;
-        el.hidden = !g;
+        if (show) el.textContent = show;
+        el.hidden = !show;
         el.classList.toggle('bad', failed);
       }
     }
