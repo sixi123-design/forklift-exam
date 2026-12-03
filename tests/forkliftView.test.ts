@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { expect, test } from 'vitest';
 import { FORKLIFT } from '../src/config/forklift';
 import { ForkliftView, type ForkliftPose } from '../src/render/forkliftView';
+import { forkGeom } from '../src/sim/mast';
 
 const P0: ForkliftPose = { x: 0, z: 0, heading: 0, steer: 0, roll: 0, lift: 0, tilt: 0 };
 const boundsOf = (objs: THREE.Object3D[]) => {
@@ -69,4 +70,29 @@ test('draw calls stay low', () => {
     if ((o as THREE.Mesh).isMesh && o.visible) n++;
   });
   expect(n).toBeLessThan(45);
+});
+
+const POSES: [number, number][] = [
+  [0, 0],
+  [0.3, 0.1],
+  [1.2, -0.08],
+  [3.0, 0.2],
+];
+test('rendered fork tip matches sim geometry', () => {
+  for (const [lift, tilt] of POSES) {
+    const v = new ForkliftView(FORKLIFT, 1);
+    v.setPose({ ...P0, lift, tilt });
+    const tip = v.root.worldToLocal(v.forkTips.getWorldPosition(new THREE.Vector3()));
+    const g = forkGeom(FORKLIFT, lift, tilt);
+    expect(tip.y).toBeCloseTo(g.tipY, 3);
+    expect(tip.x).toBeCloseTo(g.tipX, 3);
+  }
+});
+test('blade box lowest point matches lowY', () => {
+  for (const [lift, tilt] of POSES) {
+    const v = new ForkliftView(FORKLIFT, 1);
+    v.setPose({ ...P0, lift, tilt });
+    const b = boundsOf([v.forks]);
+    expect(Math.abs(b.min.y - forkGeom(FORKLIFT, lift, tilt).lowY)).toBeLessThan(0.005);
+  }
 });

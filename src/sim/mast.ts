@@ -45,7 +45,8 @@ export function forkGeom(m: ForkliftSpec, lift: number, tilt: number): ForkGeom 
   const c = Math.cos(tilt);
   const s = Math.sin(tilt);
   const y = lift - py;
-  const heelX = m.a - m.forkT - px;
+  // 뒤꿈치 = 날 안쪽 면 a (forkliftView 판정 상자와 같음. 세로대 아랫면과는 기울여도 1cm 미만 차이)
+  const heelX = m.a - px;
   const tipX = m.a + m.forkLen - px;
   const heelY = py + heelX * s + y * c;
   const tipY = py + tipX * s + y * c;
