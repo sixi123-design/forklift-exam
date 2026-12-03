@@ -57,6 +57,8 @@ export const SLIDE = { mu: 0.35, g: 9.81 };
 /** 구멍 바닥·천장 (파렛트 바닥면 기준) */
 const FLOOR = PALLET_DIM.bottom;
 export const CEIL = PALLET_DIM.bottom + PALLET_DIM.gap;
+/** 백레스트 밀림으로 치는 최소 거리 (m): 부동소수 잡음 */
+const PUSH_EPS = 1e-6;
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -141,10 +143,13 @@ export class Pallet {
         return ev;
       }
       const fits = this.fits(tf, f);
-      if (fits) this.inserted = true;
+      const adv = moved.dx * fx + moved.dz * fz;
+      const prev = tf.depth - adv;
+      // [최종 리뷰 2026-12-03] 구멍에는 앞에서만 들어온다 (지난 스텝에 아직 안 들어왔거나 이번 스텝에 더 들어감).
+      // 위 파렛트에 꽂힌 포크를 넘치게 내려 아랫판을 지나 이 구멍 높이로 와도 꽂힌 것이 아님 (백레스트가 밀지 않음)
+      if (fits && (prev <= 0 || adv > 0)) this.inserted = true;
       // 막힘: 구멍에 못 들어가는데 더 들이밀면 그만큼 민다 (포크는 파렛트를 통과하지 않음).
       // 이미 구멍에 들어온 포크는 막힘이 아니다 (빠르게 올리거나 기울여 잠깐 천장·바닥을 넘어도 얹힘·백레스트가 맡음)
-      const prev = tf.depth - (moved.dx * fx + moved.dz * fz);
       const push = tf.depth - Math.max(prev, 0);
       if (!this.inserted && !fits && push > 0 && this.meetsY(tf, f)) {
         this.shove(fx, fz, push);
@@ -152,7 +157,8 @@ export class Pallet {
         tf = toFork(this.pose, f);
       }
       // 백레스트: 앞면이 백레스트를 넘으면 앞으로 민다 (3~5cm 밀림이 정상)
-      if (this.inserted && tf.gap < 0) {
+      // 부동소수 잡음(0 거리 밀림 사건)은 무시
+      if (this.inserted && -tf.gap > PUSH_EPS) {
         this.shove(fx, fz, -tf.gap);
         // [아스트라 2026-12-03] 백레스트로 민 것도 밀림 (표준 파렛트 밀림 판정이 읽음)
         ev.push({ t: 'pushed', who: this.id, dist: -tf.gap });

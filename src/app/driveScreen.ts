@@ -211,8 +211,8 @@ export class DriveScreen {
       cam.fov = portrait ? 88 : 62;
       const tip = this.fork.root.worldToLocal(this.fork.forkTips.getWorldPosition(new THREE.Vector3()));
       const e0 = this.fork.eyeBase;
-      // 왼쪽 포크 바깥 날 끝 조금 앞을 봄: 포크 끝과 그 앞의 파렛트 구멍이 한 화면에
-      const g = cabGaze(this.v.gear, this.v.steer, this.v.speed, this.lean, { eye: e0, tip: { x: tip.x + 0.5, y: tip.y, z: -0.42 } });
+      // 왼쪽 포크 바깥 날 끝 조금 앞을 봄: 포크 끝과 그 앞의 파렛트 구멍이 한 화면에 (바깥 날 = forkZ + forkW/2)
+      const g = cabGaze(this.v.gear, this.v.steer, this.v.speed, this.lean, { eye: e0, tip: { x: tip.x + 0.5, y: tip.y, z: -(FORKLIFT.forkZ + FORKLIFT.forkW / 2) } });
       const s = 1 - Math.exp(-dt / GAZE_T);
       const gz = this.gaze;
       // 각은 짧은 쪽으로 돌기 (뒤돌아보기 ±180° 근처)

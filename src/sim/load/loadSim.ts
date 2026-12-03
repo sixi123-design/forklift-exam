@@ -7,10 +7,10 @@
  */
 import type { ForkliftSpec } from '../../config/forklift';
 import type { Course, P } from '../course/courseGeo';
-import { forkGeom, type Mast } from '../mast';
+import type { Mast } from '../mast';
 import { LOADED_BRAKE, type Vehicle } from '../vehicle';
 import { Drum } from './drum';
-import { CEIL, forkBottomAt, forkTopOver, Pallet, toFork, TOUCH, type ForkCtx, type LoadEvent, type PalletPose, type SupportHit } from './pallet';
+import { CEIL, forkBottomAt, Pallet, toFork, TOUCH, type ForkCtx, type LoadEvent, type PalletPose, type SupportHit } from './pallet';
 import { DRUM_H, DRUM_R, PALLET_DIM, PALLET_H } from './props';
 
 /** 접촉을 계산하는 거리 (m): 포크 끝 ~ 물체 중심 [가정] 포크 1.07m + 파렛트 반 변보다 넉넉히. 포크를 바꾸면 'gate covers the farthest contact' 테스트가 지켜 봄 [아스트라 2026-12-03] */
@@ -136,7 +136,10 @@ export class LoadSim {
     if (drum.active) drum.step(dt);
 
     // 4. 땅에 닿음
-    const low = g.lowY <= FORK_GROUND;
+    // [최종 리뷰 2026-12-03] 놓인 파렛트 구멍에 꽂힌 포크는 아랫판에 얹혀 멈춤 (sim 포크는 판을 지나 내려가도 땅에 닿은 것 아님).
+    // 그 채로 빼면 그때 땅에 떨어짐 → 그 순간 forkGround
+    const inside = [mv, std].some((p) => p.state === 'rest' && p.forksIn());
+    const low = g.lowY <= FORK_GROUND && !inside;
     if (low && this.forkLow === false) ev.push({ t: 'forkGround' });
     this.forkLow = low;
     if (wasCarried && mv.state === 'rest' && mv.pose.y <= 0) ev.push({ t: 'palletGround' });
@@ -145,7 +148,11 @@ export class LoadSim {
     this.events.push(...ev);
   }
 
-  /** 렌더용: 보간한 차·마스트 값으로 실린 파렛트 자세 (Pallet.step과 같은 식) */
+  /**
+   * 렌더용: 보간한 차·마스트 값으로 실린 파렛트 자세. 화면에서는 바닥 가운데를 축으로 마스트 틸트만큼 기울이므로
+   * [최종 리뷰 2026-12-03] 윗판 밑면이 포크 윗면 선(마스트 축 기준으로 기운 날)에 얹히게 놓는다:
+   * 파렛트 가운데 u의 포크 윗면 높이 − CEIL·cos t, 앞으로 CEIL·sin t. 틸트 0이면 sim 자세와 같음 (판정 y는 sim 그대로, 보수적)
+   */
   carriedPose(axle: P, heading: number, lift: number, tilt: number): PalletPose | null {
     const mv = this.moving;
     if (mv.state !== 'forks') return null;
@@ -157,25 +164,34 @@ export class LoadSim {
     const fx = Math.cos(heading);
     const fz = Math.sin(heading);
     const uc = m.a + mv.gap + H;
-    const top = forkTopOver(forkGeom(m, lift, tilt), m, mv.gap);
+    // 포크 윗면 선: 마스트 축(px, py) 기준 로컬 (X, Y) → u = px + X·c − Y·s, y = py + X·s + Y·c (forkGeom·forkliftView와 같음)
+    const { x: px, y: py } = m.mastPivot;
+    const c = Math.cos(tilt);
+    const s = Math.sin(tilt);
+    const Y = lift - py + m.forkT;
+    const X = (uc - px + Y * s) / c;
+    const top = py + X * s + Y * c;
+    const u = uc + CEIL * s;
     return {
-      x: axle.x + fx * uc + fz * rel.w,
-      z: axle.z + fz * uc - fx * rel.w,
+      x: axle.x + fx * u + fz * rel.w,
+      z: axle.z + fz * u - fx * rel.w,
       heading: wrap(heading + rel.yaw),
-      y: top - CEIL,
+      y: top - CEIL * c,
     };
   }
 
   /**
    * 받침 조회 (자기 자신은 뺌). 우선순위: 드럼 → 표준 파렛트 → 땅.
-   * 드럼은 파렛트 발자국이 드럼 윗면에 걸쳐 있으면 드럼 (중심이 반지름 밖이면 Pallet이 떨어뜨림).
+   * 드럼: 놓인 파렛트는 발자국이 드럼 윗면에 걸쳐 있으면 드럼 (중심이 반지름 밖이면 떨어뜨림), 실린 파렛트는 중심이 반지름 안일 때만.
    * 실린 파렛트가 받침 윗면보다 낮으면 받침이 아니라 옆에서 닿은 것 → 건너뜀 (드럼·표준 파렛트로 뛰어오르지 않음)
    */
   private supportFor(self: Pallet): (x: number, z: number) => SupportHit {
     const below = (top: number) => self.state === 'forks' && self.pose.y < top - TOUCH;
     return (x, z) => {
       const d = this.drum;
-      if (!d.toppled && !below(DRUM_H) && Math.hypot(x - d.c.x, z - d.c.z) < DRUM_R + H)
+      // [최종 리뷰 2026-12-03] 실린 파렛트는 가운데가 드럼 반지름 안일 때만 얹힘 (밖이면 옆 접촉: drumPen). 놓인 파렛트는 발자국 (밀려 가운데가 나가면 떨어짐)
+      const reach = self.state === 'forks' ? DRUM_R : DRUM_R + H;
+      if (!d.toppled && !below(DRUM_H) && Math.hypot(x - d.c.x, z - d.c.z) < reach)
         return { top: DRUM_H, kind: 'drum', c: d.c, heading: 0 };
       const s = this.std;
       if (self !== s && s.state === 'rest' && !below(s.pose.y + PALLET_H)) {

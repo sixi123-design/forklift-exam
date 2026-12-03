@@ -1,5 +1,8 @@
+import * as THREE from 'three';
 import { expect, test } from 'vitest';
 import { FORKLIFT } from '../src/config/forklift';
+import { CourseView } from '../src/render/courseView';
+import { ForkliftView } from '../src/render/forkliftView';
 import { buildCourse } from '../src/sim/course/courseGeo';
 import { DRUM_H, DRUM_R, PALLET_DIM, PALLET_H } from '../src/sim/load/props';
 import { toFork, type LoadEvent } from '../src/sim/load/pallet';
@@ -209,8 +212,11 @@ test('carried pallet lowered to ground: palletGround once', () => {
   expect(r.sim.moving.pose.y).toBe(0);
   expect(r.of('palletGround').length).toBe(1);
   expect(r.of('forkGround').length).toBe(0);
-  // 포크를 더 내려 땅에 닿으면 forkGround 한 번
+  // 포크를 더 내려도 꽂힌 채면 아랫판에 얹힘 (땅에 안 닿음) [최종 리뷰 2026-12-03]
   r.raise(-0.2);
+  expect(r.of('forkGround').length).toBe(0);
+  // 빼면 땅에 떨어짐: forkGround 한 번
+  r.drive(-1.3);
   expect(r.of('forkGround').length).toBe(1);
   r.raise(-0.1);
   expect(r.of('forkGround').length).toBe(1);
@@ -423,4 +429,107 @@ test('forks lowered inside a pallet resting on the drum do not touch the drum', 
   expect(r.sim.drum.toppled).toBe(false);
   expect(r.sim.moving.state).toBe('rest');
   expect(r.of('place').length).toBe(1);
+});
+
+/** 드럼 위 파렛트를 들어 올림 (포크 끝까지 꽂고 10cm) */
+function carryFromDrum(r: Rig, tipGapBack = 0) {
+  r.alignTo(r.c.drum.c, 0);
+  r.setLift(holeMid(DRUM_H));
+  r.drive(0.05 + m.forkLen - tipGapBack);
+  r.raise(0.1);
+  expect(r.sim.moving.state).toBe('forks');
+}
+
+test('over-lowering forks inside a pallet set on std: std not inserted or pushed, no forkGround inside', () => {
+  // [최종 리뷰 2026-12-03] 표준 파렛트 위에 내려놓고 레버를 더 당겨 포크가 아랫판을 지나 표준 파렛트 구멍 높이로 내려가도
+  // 표준 파렛트는 꽂힌 것이 아님 (구멍에는 앞에서만 들어옴) → 백레스트로 밀리지 않음
+  const r = new Rig();
+  carryFromDrum(r);
+  const mv = r.sim.moving;
+  const sp = r.sim.std.pose;
+  // 차째로 표준 파렛트 방향으로 돌리고, 가운데보다 3cm 먼 쪽에 오게 옮김
+  {
+    const prev = { x: r.v.frontAxle.x, z: r.v.frontAxle.z, heading: r.v.heading, speed: 0 };
+    r.v.heading = sp.heading;
+    r.sim.step(DT, r.v, r.mast, prev);
+  }
+  {
+    const prev = { x: r.v.frontAxle.x, z: r.v.frontAxle.z, heading: r.v.heading, speed: 0 };
+    const fx = Math.cos(sp.heading);
+    const fz = Math.sin(sp.heading);
+    const b = m.a + mv.gap + S / 2 - 0.03;
+    r.v.frontAxle = { x: sp.x - fx * b, z: sp.z - fz * b };
+    r.sim.step(DT, r.v, r.mast, prev);
+  }
+  while (mv.state === 'forks') r.raise(-0.005);
+  expect(mv.support).toBe('std');
+  const s0 = { x: sp.x, z: sp.z };
+  const n0 = r.sim.events.length;
+  // 땅까지 내림 (넘친 레버)
+  r.raise(-r.mast.lift);
+  expect(r.mast.geom.lowY).toBeLessThan(0.005);
+  const lowered = r.sim.events.slice(n0);
+  expect(lowered.filter((e) => e.t === 'pushed')).toEqual([]);
+  expect(lowered.filter((e) => e.t === 'forkGround')).toEqual([]);
+  expect(r.sim.std.forksIn()).toBe(false);
+  expect(sp.x).toBeCloseTo(s0.x, 9);
+  expect(sp.z).toBeCloseTo(s0.z, 9);
+  // 빼면: 밀림 없음, 놓인 자리 그대로 기록
+  r.drive(-1.3);
+  const after = r.sim.events.slice(n0);
+  expect(after.filter((e) => e.t === 'pushed')).toEqual([]);
+  const pl = r.of('place');
+  expect(pl.length).toBe(1);
+  expect(pl[0].on).toBe('std');
+  expect(Math.hypot(pl[0].dx, pl[0].dz)).toBeCloseTo(0.03, 6);
+});
+
+test('carried pallet just above drum top passing the drum edge is not set down', () => {
+  // [최종 리뷰 2026-12-03] 실린 파렛트는 가운데가 드럼 반지름 안일 때만 드럼에 얹힘 (발자국만 걸치면 놓였다가 바로 떨어지던 것)
+  const r = new Rig();
+  carryFromDrum(r);
+  r.drive(-1.5);
+  r.step(0, 0.4); // 옆으로 0.4m
+  // 파렛트 바닥 = 드럼 윗면 + 3mm (틸트 0: 포크 윗면 = 리프트 + forkT)
+  r.setLift(DRUM_H + 0.003 + PALLET_DIM.bottom + PALLET_DIM.gap - m.forkT);
+  r.step();
+  expect(r.sim.moving.pose.y).toBeCloseTo(DRUM_H + 0.003, 6);
+  r.drive(1.5);
+  expect(r.of('fall').length).toBe(0);
+  expect(r.of('place').length).toBe(0);
+  expect(r.sim.moving.state).toBe('forks');
+  expect(Math.hypot(r.sim.moving.pose.x - r.c.drum.c.x, r.sim.moving.pose.z - r.c.drum.c.z)).toBeCloseTo(0.4, 3);
+});
+
+test('carried pallet drawn at full back tilt: deck underside lies on the fork top line', () => {
+  // [최종 리뷰 2026-12-03] 화면만: 파렛트를 바닥 가운데 축으로 기울이므로 윗판 밑면이 포크 윗면 선에 오게 놓음 (판정 y는 그대로)
+  const r = new Rig();
+  carryFromDrum(r, 0.02);
+  r.drive(-1.5);
+  r.mast.tilt = m.tiltBack;
+  r.step();
+  const { lift, tilt } = r.mast;
+  const pose = r.sim.carriedPose(r.v.frontAxle, r.v.heading, lift, tilt)!;
+  const view = new CourseView(r.c, 1);
+  view.setPallet('moving', pose, tilt);
+  view.movingPallet.updateMatrixWorld(true);
+  const fv = new ForkliftView(m, 1);
+  fv.setPose({ x: r.v.frontAxle.x, z: r.v.frontAxle.z, heading: r.v.heading, steer: 0, roll: 0, lift, tilt });
+  fv.root.updateMatrixWorld(true);
+  const car = fv.forkTips.parent!;
+  const P = m.mastPivot;
+  const heel = car.localToWorld(new THREE.Vector3(m.a - P.x, m.forkT, 0));
+  const tipTop = car.localToWorld(new THREE.Vector3(m.a + m.forkLen - P.x, m.forkT, 0));
+  const fwd = r.v.fwd;
+  const ax = r.v.frontAxle;
+  const uy = (p: THREE.Vector3) => [(p.x - ax.x) * fwd.x + (p.z - ax.z) * fwd.z, p.y] as const;
+  const [hu, hy] = uy(heel);
+  const [tu, ty] = uy(tipTop);
+  const H = S / 2;
+  const CEIL = PALLET_DIM.bottom + PALLET_DIM.gap;
+  for (const lx of [-H, H]) {
+    const [u, y] = uy(new THREE.Vector3(lx, CEIL, 0).applyMatrix4(view.movingPallet.matrixWorld));
+    const lineY = hy + ((ty - hy) * (u - hu)) / (tu - hu);
+    expect(Math.abs(y - lineY)).toBeLessThan(0.005);
+  }
 });

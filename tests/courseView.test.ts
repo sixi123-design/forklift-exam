@@ -69,7 +69,7 @@ test('setDrum toppled lies on its side', () => {
   v.drum.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(v.drum);
   expect(box.max.y - box.min.y).toBeLessThan(0.7);
-  expect(box.min.y).toBeGreaterThanOrEqual(-0.02) // 갈비 링(+1.2cm)이 땅에 살짝 묻힘;
+  expect(box.min.y).toBeGreaterThanOrEqual(-0.02); // 갈비 링(+1.2cm)이 땅에 살짝 묻힘
   v.setDrum(0, { x: 1, z: 0 }, false);
   v.drum.updateMatrixWorld(true);
   const up = new THREE.Box3().setFromObject(v.drum);
