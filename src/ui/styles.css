@@ -257,6 +257,68 @@ button {
     height: min(38vh, 150px);
   }
 }
+/* 리프트·틸트 레버: 세로로 당기고 밀기, 손 떼면 가운데. 가로에선 페달 왼쪽, 세로에선 페달 위 */
+.levers {
+  --lv-h: min(40vw, 170px);
+  right: calc(max(var(--edge), env(safe-area-inset-right)) + 190px);
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+}
+.lever {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  touch-action: none;
+}
+.lv-track {
+  position: relative;
+  width: 52px;
+  height: var(--lv-h);
+  border-radius: 26px;
+  background: rgba(247, 245, 239, 0.35);
+  box-shadow: inset 0 0 0 2px rgba(247, 245, 239, 0.85);
+}
+.lv-track::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 12%;
+  bottom: 12%;
+  width: 4px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: rgba(29, 29, 34, 0.45);
+}
+.lever .knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 46px;
+  height: 46px;
+  margin: -23px 0 0 -23px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #55545e, #23232a 70%);
+  border: 2px solid var(--paper);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
+  transition: transform 0.12s ease-out;
+}
+.lever.active .knob {
+  transition: none;
+}
+.lever .lab {
+  padding: 1px 8px;
+  border-radius: 8px;
+  background: rgba(247, 245, 239, 0.9);
+  font: 800 12px var(--font);
+}
+@media (max-height: 460px) {
+  .levers {
+    --lv-h: min(44vh, 160px);
+    right: calc(max(var(--edge), env(safe-area-inset-right)) + 176px);
+  }
+}
 /* 세로: 위 띠를 좁혀 한 줄로 (주차브레이크 → 주차) */
 @media (orientation: portrait) {
   .top-bar {
@@ -275,6 +337,11 @@ button {
   }
   .wheel-ctl {
     width: min(46vw, 200px);
+  }
+  .levers {
+    --lv-h: min(22vh, 160px);
+    right: max(var(--edge), env(safe-area-inset-right));
+    bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + min(31vw, 164px) + 24px);
   }
 }
 

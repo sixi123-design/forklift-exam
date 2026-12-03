@@ -73,6 +73,8 @@ export function pickTab(saved: string | null, tabs: readonly string[], def: stri
 }
 
 /** 오프닝을 본 적 있는지 */
+/** 레버 방향 반대 (기본: 당기면 포크 상승·마스트 후경) */
+export const LEVER_FLIP_KEY = 'fk-lever-flip';
 export const INTRO_KEY = 'fk-seen-intro';
 
 /**

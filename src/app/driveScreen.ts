@@ -1,5 +1,5 @@
 /**
- * 자유 운전 화면: 코스 + 지게차 + 운전석 카메라 + 핸들·페달·기어 + 라인 경고.
+ * 자유 운전 화면: 코스 + 지게차 + 운전석 카메라 + 핸들·페달·기어·리프트·틸트 레버 + 라인 경고.
  * 시뮬은 고정 60Hz(loop.ts), 그림은 두 스텝 사이를 섞는다(poseBlend).
  */
 import * as THREE from 'three';
@@ -8,39 +8,41 @@ import { CourseView } from '../render/courseView';
 import { ForkliftView } from '../render/forkliftView';
 import { buildCourse, type Course, type LineId } from '../sim/course/courseGeo';
 import { sweptTouch, warnsOnTouch } from '../sim/course/lineTouch';
+import { Mast } from '../sim/mast';
 import { driveBlend, type DriveView } from '../sim/poseBlend';
 import { Vehicle, type Gear } from '../sim/vehicle';
 import { buzz } from '../ui/buzz';
 import { Pedal, SteeringWheel } from '../ui/driveControls';
 import { Pad } from '../ui/gamepad';
 import { Keys } from '../ui/joystick';
+import { Lever, pickAxis } from '../ui/lever';
+import { LEVER_FLIP_KEY, loadFlag } from '../ui/prefs';
 import type { QLevel } from '../ui/quality';
 import { cabGaze } from './cabCamera';
 import { fixedSteps, SIM_DT } from './loop';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
-/** 포크 올리고 내리는 속도 (m/s) — 임시: 키보드 I/K만. 레버·유압은 다음 계획(P2) */
-const LIFT_RATE = 0.3;
-const LIFT_MAX = 1.5;
 /** 시선 바뀔 때 따라가는 시간 상수 (s) */
 const GAZE_T = 0.3;
 
 export class DriveScreen {
   readonly c: Course;
   readonly v: Vehicle;
+  /** 포크 높이·경사. 출발 원위치에선 수평으로 땅에 내려 둠 (공개문제: 주차보조선에 포크를 내려놓음) */
+  readonly mast = new Mast(FORKLIFT);
   readonly fork: ForkliftView;
   readonly course: CourseView;
   readonly camera = new THREE.PerspectiveCamera(62, 1, 0.05, 400);
   private acc = 0;
   private blend = driveBlend();
-  private cur: DriveView = { x: 0, z: 0, heading: 0, steer: 0, roll: 0 };
+  private cur: DriveView = { x: 0, z: 0, heading: 0, steer: 0, roll: 0, lift: 0, tilt: 0 };
   private wheel: SteeringWheel;
   private brake: Pedal;
   private accel: Pedal;
+  private liftLever: Lever;
+  private tiltLever: Lever;
   private keys = new Keys();
   private pad = new Pad();
-  /** 포크 높이 (m). 출발 원위치에선 땅에 내려 둠 (공개문제: 주차보조선에 포크를 내려놓음) */
-  lift = 0;
   private lean = false;
   private chase = false;
   private gaze = { yaw: 0, pitch: -0.15, ex: 0, ey: 0, ez: 0 };
@@ -59,6 +61,8 @@ export class DriveScreen {
     this.wheel = new SteeringWheel($('wheel-ctl'));
     this.brake = new Pedal($('pedal-brake'));
     this.accel = new Pedal($('pedal-accel'));
+    this.liftLever = new Lever($('lever-lift'));
+    this.tiltLever = new Lever($('lever-tilt'));
     this.bindUi();
     this.read();
     this.blend.begin(this, this.cur);
@@ -92,6 +96,8 @@ export class DriveScreen {
     c.heading = v.heading;
     c.steer = v.steer;
     c.roll = v.roll;
+    c.lift = this.mast.lift;
+    c.tilt = this.mast.tilt;
   }
 
   private toast(msg: string) {
@@ -110,7 +116,11 @@ export class DriveScreen {
     v.input.steerRate = k.steer || -this.pad.lx;
     v.input.accel = Math.max(this.accel.value, k.accel, this.pad.accel);
     v.input.brake = Math.max(this.brake.value, k.brake, this.pad.brake);
-    this.lift = Math.max(0, Math.min(LIFT_MAX, this.lift + k.lift * LIFT_RATE * dt));
+    // 레버: 기본은 당기면(아래로) 포크 상승·마스트 후경. 게임패드는 오른쪽 스틱 세로 = 리프트, 왼쪽 스틱 세로 = 틸트 (당기면 +)
+    const flip = loadFlag(LEVER_FLIP_KEY, false) ? -1 : 1;
+    const mast = this.mast;
+    mast.input.lift = pickAxis(flip * this.liftLever.value, k.lift, -this.pad.ry);
+    mast.input.tilt = pickAxis(flip * this.tiltLever.value, k.tilt, -this.pad.ly);
     // 시뮬
     this.blend.begin(this, this.cur);
     const r = fixedSteps(this.acc, dt);
@@ -119,6 +129,7 @@ export class DriveScreen {
       this.blend.before(this.cur);
       const before = v.wheelRects();
       v.step(SIM_DT);
+      mast.step(SIM_DT, v.rpm);
       const hit = sweptTouch(this.c, before, v.wheelRects());
       for (const id of hit) {
         if (!warnsOnTouch(id)) continue;
@@ -133,7 +144,7 @@ export class DriveScreen {
       this.blend.after(this.cur);
     }
     const b = this.blend.blend(this.cur, this.acc / SIM_DT);
-    this.fork.setPose({ x: b.x, z: b.z, heading: b.heading, steer: b.steer, roll: b.roll, lift: this.lift, tilt: this.lift > 0.01 ? 0.05 : 0, wheel: v.wheelAngle });
+    this.fork.setPose({ x: b.x, z: b.z, heading: b.heading, steer: b.steer, roll: b.roll, lift: b.lift, tilt: b.tilt, wheel: v.wheelAngle, liftLever: mast.input.lift, tiltLever: mast.input.tilt });
     this.course.update(dt);
     this.camAt(dt, aspect);
     this.hud(dt);
@@ -193,7 +204,7 @@ export class DriveScreen {
       this.fpsAcc += dt;
       this.fpsN++;
       if (this.fpsAcc > 0.5) {
-        $('debug').textContent = `fps ${(this.fpsN / this.fpsAcc).toFixed(0)} · ${v.speed.toFixed(2)}m/s · rpm ${v.rpm.toFixed(2)} · 조향 ${((v.steer * 180) / Math.PI).toFixed(0)}°`;
+        $('debug').textContent = `fps ${(this.fpsN / this.fpsAcc).toFixed(0)} · ${v.speed.toFixed(2)}m/s · rpm ${v.rpm.toFixed(2)} · 조향 ${((v.steer * 180) / Math.PI).toFixed(0)}° · 포크 ${(this.mast.lift * 100).toFixed(0)}cm · 틸트 ${((this.mast.tilt * 180) / Math.PI).toFixed(1)}°`;
         this.fpsAcc = 0;
         this.fpsN = 0;
       }

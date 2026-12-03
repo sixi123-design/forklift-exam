@@ -49,6 +49,7 @@ export class Blend<K extends string> {
   }
 }
 
-/** 주행: 앞차축 위치·방향·조향·바퀴 굴림 (주행 최고 약 3m/s → 한 스텝 5cm) */
-export type DriveView = Record<'x' | 'z' | 'heading' | 'steer' | 'roll', number>;
-export const driveBlend = () => new Blend<keyof DriveView>(['x', 'z', 'heading', 'steer', 'roll'], { x: 1, z: 1, heading: 0.3, steer: 0.3, roll: 5 });
+/** 주행: 앞차축 위치·방향·조향·바퀴 굴림 (주행 최고 약 3m/s → 한 스텝 5cm) + 포크 높이·마스트 경사 */
+export type DriveView = Record<'x' | 'z' | 'heading' | 'steer' | 'roll' | 'lift' | 'tilt', number>;
+export const driveBlend = () =>
+  new Blend<keyof DriveView>(['x', 'z', 'heading', 'steer', 'roll', 'lift', 'tilt'], { x: 1, z: 1, heading: 0.3, steer: 0.3, roll: 5, lift: 0.5, tilt: 0.3 });

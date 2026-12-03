@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Blend } from '../src/sim/poseBlend';
+import { Blend, driveBlend } from '../src/sim/poseBlend';
 
 type K = 'swing' | 'boom' | 'arm' | 'bucket';
 const mk = () => new Blend<K>(['swing', 'boom', 'arm', 'bucket'], { swing: 0.2, boom: 0.2, arm: 0.2, bucket: 0.2 });
@@ -65,7 +65,7 @@ describe('주행 보간', () => {
     const { driveBlend } = await import('../src/sim/poseBlend');
     const b = driveBlend();
     const o = {};
-    const c = { x: 0, z: 0, heading: 0, steer: 0, roll: 0 };
+    const c = { x: 0, z: 0, heading: 0, steer: 0, roll: 0, lift: 0, tilt: 0 };
     b.begin(o, c);
     b.before(c);
     c.x = 0.05;
@@ -76,4 +76,18 @@ describe('주행 보간', () => {
     b.after(c);
     expect(b.blend(c, 0.5).x).toBe(5);
   });
+});
+
+it('drive blend carries lift and tilt', () => {
+  const b = driveBlend();
+  const owner = {};
+  const v = { x: 0, z: 0, heading: 0, steer: 0, roll: 0, lift: 0, tilt: 0 };
+  b.begin(owner, v);
+  b.before(v);
+  v.lift = 0.01;
+  v.tilt = 0.002;
+  b.after(v);
+  const out = b.blend(v, 0.5);
+  expect(out.lift).toBeCloseTo(0.005, 9);
+  expect(out.tilt).toBeCloseTo(0.001, 9);
 });
