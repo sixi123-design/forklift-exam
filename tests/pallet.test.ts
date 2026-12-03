@@ -245,6 +245,8 @@ test('placed off drum center falls', () => {
   while (p.state === 'forks') r.raise(-0.005, 1);
   expect(p.state).toBe('fallen');
   expect(r.of('fall').length).toBe(1);
+  // [아스트라 2026-12-03] 떨어진 파렛트는 땅에 (화면과 같은 높이)
+  expect(p.pose.y).toBe(0);
   const n = r.events.length;
   r.drive(-1);
   expect(r.events.length).toBe(n);
@@ -310,6 +312,7 @@ test('slides off the tips -> fall once', () => {
   const ev = brakeFor(p, r, 5, -3.5, -6 * deg);
   expect(ev.filter((e) => e.t === 'fall').length).toBe(1);
   expect(p.state).toBe('fallen');
+  expect(p.pose.y).toBe(0);
   // 떨어진 뒤엔 더 나지 않음
   expect(p.slide(1 / 60, -3.5, -6 * deg)).toEqual([]);
 });

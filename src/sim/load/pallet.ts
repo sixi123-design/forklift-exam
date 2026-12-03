@@ -39,7 +39,7 @@ export interface SupportHit {
 export type LoadEvent =
   | { t: 'pickup'; shortfall: number } // 들리는 순간 백레스트~앞면 (덜 삽입)
   | { t: 'place'; on: Support; dx: number; dz: number; dYaw: number } // 포크가 완전히 빠진 순간, 받침 중심 기준 어긋남
-  | { t: 'pushed'; who: 'moving' | 'std'; dist: number } // 이번 스텝에 밀린 거리
+  | { t: 'pushed'; who: 'moving' | 'std'; dist: number } // 이번 스텝에 밀린 거리 (막힌 포크·백레스트·실린 파렛트가 민 것)
   | { t: 'fall' }
   | { t: 'forkGround' } // 포크 아랫면이 땅에 닿은 순간 (LoadSim이 냄, Task 3)
   | { t: 'palletGround' }
@@ -154,6 +154,8 @@ export class Pallet {
       // 백레스트: 앞면이 백레스트를 넘으면 앞으로 민다 (3~5cm 밀림이 정상)
       if (this.inserted && tf.gap < 0) {
         this.shove(fx, fz, -tf.gap);
+        // [아스트라 2026-12-03] 백레스트로 민 것도 밀림 (표준 파렛트 밀림 판정이 읽음)
+        ev.push({ t: 'pushed', who: this.id, dist: -tf.gap });
         tf = toFork(this.pose, f);
       }
       // 얹힘·끌림: 구멍 속 포크 윗면이 윗판 밑면에 닿아 있으면 포크와 같이 움직인다
@@ -221,6 +223,8 @@ export class Pallet {
     this.state = 'fallen';
     this.support = null;
     this.inserted = false;
+    // [아스트라 2026-12-03] 떨어진 파렛트는 땅에 놓인 것으로 (화면 y 0과 같게: 판정 모양 = 화면 모양)
+    this.pose.y = 0;
     return { t: 'fall' };
   }
 

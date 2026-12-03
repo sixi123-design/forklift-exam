@@ -183,7 +183,7 @@ export class DriveScreen {
     const carried = L.carriedPose({ x: b.x, z: b.z }, b.heading, b.lift, b.tilt);
     const draw = (g: 'moving' | 'std', p: Pallet) => {
       if (g === 'moving' && carried) view.setPallet(g, carried, b.tilt);
-      else view.setPallet(g, p.state === 'fallen' ? { ...p.pose, y: 0 } : p.pose, 0);
+      else view.setPallet(g, p.pose, 0);
     };
     draw('moving', L.moving);
     draw('std', L.std);

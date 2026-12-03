@@ -3,7 +3,7 @@ import { FORKLIFT } from '../src/config/forklift';
 import { buildCourse } from '../src/sim/course/courseGeo';
 import { DRUM_H, DRUM_R, PALLET_DIM, PALLET_H } from '../src/sim/load/props';
 import { toFork, type LoadEvent } from '../src/sim/load/pallet';
-import { GATE, LoadSim } from '../src/sim/load/loadSim';
+import { BACKREST_T, GATE, LoadSim } from '../src/sim/load/loadSim';
 import { Mast } from '../src/sim/mast';
 import { LOADED_BRAKE, Vehicle } from '../src/sim/vehicle';
 
@@ -297,4 +297,96 @@ test('low carried pallet sliding in from the side does not shove std pallet', ()
   const pushed = r.of('pushed').filter((e) => e.who === 'std');
   expect(pushed.every((e) => e.dist <= 0.001 + 1e-9)).toBe(true);
   expect(Math.hypot(r.sim.std.pose.x - s0.x, r.sim.std.pose.z - s0.z)).toBeLessThan(0.02);
+});
+
+test('stationary carried pallet overlapping std pallet does not keep pushing it', () => {
+  // [아스트라 2026-12-03] 나간 거리(adv) ≤ 0이면 밀지 않음 (PUSH_SLACK이 매 스텝 쌓이던 것)
+  const r = carriedLow(0.05);
+  const sp = r.c.stdPallet.c;
+  const mv = r.sim.moving;
+  const prev = { x: r.v.frontAxle.x, z: r.v.frontAxle.z, heading: r.v.heading, speed: 0 };
+  const off = { x: sp.x - 0.1 - mv.pose.x, z: sp.z - 1.2 - mv.pose.z };
+  r.v.frontAxle = { x: prev.x + off.x, z: prev.z + off.z };
+  r.sim.step(DT, r.v, r.mast, prev);
+  for (let i = 0; i < 120; i++) r.step(0, 0.01);
+  // 정면으로 겹친 채 서 있음
+  const s0 = { ...r.sim.std.pose };
+  const n0 = r.of('pushed').filter((e) => e.who === 'std').length;
+  for (let i = 0; i < 120; i++) r.step();
+  expect(r.of('pushed').filter((e) => e.who === 'std').length).toBe(n0);
+  expect(r.sim.std.pose.x).toBe(s0.x);
+  expect(r.sim.std.pose.z).toBe(s0.z);
+});
+
+/** 옮길 파렛트를 드럼에서 들어, 표준 파렛트 가운데 위로 옮겨(heading 0) 내려놓고 포크를 뺌 */
+function stackOnStd(r: Rig) {
+  r.alignTo(r.c.drum.c, 0);
+  r.setLift(holeMid(DRUM_H));
+  r.drive(0.05 + m.forkLen);
+  r.raise(0.1);
+  const mv = r.sim.moving;
+  expect(mv.state).toBe('forks');
+  const sp = r.sim.std.pose;
+  const prev = { x: r.v.frontAxle.x, z: r.v.frontAxle.z, heading: r.v.heading, speed: 0 };
+  r.v.frontAxle = { x: sp.x - (m.a + mv.gap + S / 2), z: sp.z };
+  r.v.heading = 0;
+  r.sim.step(DT, r.v, r.mast, prev);
+  while (mv.state === 'forks') r.raise(-0.005);
+  expect(mv.support).toBe('std');
+  r.raise(-0.03);
+  r.drive(-1.3);
+}
+
+/** 표준 파렛트 구멍에 포크를 끝까지 꽂고 extra만큼 더 밀고 뺌 */
+function shoveStd(r: Rig, extra: number) {
+  r.alignTo(r.sim.std.pose, r.sim.std.pose.heading);
+  r.setLift(holeMid(0));
+  r.drive(0.05 + m.forkLen + extra);
+  r.drive(-(m.forkLen + extra + 0.2));
+}
+
+test('backrest shoving std pallet records pushed std', () => {
+  // [아스트라 2026-12-03] 백레스트로 민 것도 밀림 사건
+  const r = new Rig();
+  const z0 = r.sim.std.pose.z;
+  shoveStd(r, 0.04);
+  expect(z0 - r.sim.std.pose.z).toBeCloseTo(0.04, 6);
+  const d = r.of('pushed').filter((e) => e.who === 'std').reduce((s, e) => s + e.dist, 0);
+  expect(d).toBeCloseTo(0.04, 6);
+  expect(r.sim.std.state).toBe('rest');
+});
+
+test('pallet stacked on std moves with it when std is shoved', () => {
+  // [아스트라 2026-12-03] 받침(표준 파렛트)이 밀리면 위에 놓인 파렛트도 같이 (공중에 남지 않음)
+  const r = new Rig();
+  stackOnStd(r);
+  const mv = r.sim.moving;
+  const o = { x: mv.pose.x - r.sim.std.pose.x, z: mv.pose.z - r.sim.std.pose.z };
+  shoveStd(r, 0.3);
+  expect(mv.state).toBe('rest');
+  expect(mv.support).toBe('std');
+  expect(mv.pose.x - r.sim.std.pose.x).toBeCloseTo(o.x, 6);
+  expect(mv.pose.z - r.sim.std.pose.z).toBeCloseTo(o.z, 6);
+});
+
+test('place offset on std is measured from where std is now', () => {
+  // [아스트라 2026-12-03] 밀린 표준 파렛트 위 하차 어긋남은 지금 표준 파렛트 가운데 기준
+  const r = new Rig();
+  shoveStd(r, 0.25);
+  stackOnStd(r);
+  const pl = r.of('place');
+  expect(pl.length).toBe(1);
+  expect(pl[0].on).toBe('std');
+  expect(Math.hypot(pl[0].dx, pl[0].dz)).toBeLessThan(0.01);
+});
+
+test('gate covers the farthest contact for this forklift', () => {
+  // [아스트라 2026-12-03] 거리 조건은 포크 끝 기준: 포크가 길어져 백레스트·실린 파렛트 뒤쪽 접촉이 2m 밖이 되면 여기서 걸림
+  const H = S / 2;
+  // 백레스트 모서리에 닿은 드럼 중심
+  expect(Math.hypot(m.forkLen + BACKREST_T + DRUM_R, m.forkZ + m.forkW / 2 + DRUM_R)).toBeLessThan(GATE);
+  // 실린 파렛트 뒤 모서리(백레스트 쪽)에 닿은 드럼 중심
+  expect(Math.hypot(m.forkLen + DRUM_R, H + DRUM_R)).toBeLessThan(GATE);
+  // 실린 파렛트 옆에 나란히 닿은 표준 파렛트 중심 (가장 뒤)
+  expect(Math.hypot(m.forkLen - H, S)).toBeLessThan(GATE);
 });

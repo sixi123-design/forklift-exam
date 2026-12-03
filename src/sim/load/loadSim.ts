@@ -13,11 +13,11 @@ import { Drum } from './drum';
 import { CEIL, forkBottomAt, forkTopOver, Pallet, toFork, TOUCH, type ForkCtx, type LoadEvent, type PalletPose, type SupportHit } from './pallet';
 import { DRUM_H, DRUM_R, PALLET_DIM, PALLET_H } from './props';
 
-/** 접촉을 계산하는 거리 (m): 포크 끝 ~ 물체 중심 [가정] 포크 1.07m + 파렛트 반 변보다 넉넉히 */
+/** 접촉을 계산하는 거리 (m): 포크 끝 ~ 물체 중심 [가정] 포크 1.07m + 파렛트 반 변보다 넉넉히. 포크를 바꾸면 'gate covers the farthest contact' 테스트가 지켜 봄 [아스트라 2026-12-03] */
 export const GATE = 2;
 const GATE2 = GATE * GATE;
 /** 백레스트(포크 날 안쪽 면) 두께 (m) [가정]: 두 날 사이로 드럼통이 들어오면 여기에 닿음 */
-const BACKREST_T = 0.05;
+export const BACKREST_T = 0.05;
 /** 포크가 땅에 닿음 (m), Mast.onGround와 같은 값 */
 const FORK_GROUND = 0.005;
 /** 표준 파렛트를 한 스텝에 밀 수 있는 양 = 실린 파렛트가 이번 스텝 fwd로 나간 만큼 + 이 여유 (m) [가정] 부동소수 여유 */
@@ -63,10 +63,8 @@ export class LoadSim {
   checked = 0;
   /** 지난 스텝 포크가 땅에 닿아 있었나 (null = 아직 모름: 출발 때 땅에 놓인 포크는 사건 아님) */
   private forkLow: boolean | null = null;
-  private readonly stdC: P;
   /** 마지막 step의 포크 (carriedPose가 좌우 어긋남·방향 차를 읽기 위해) */
   private lastCtx: ForkCtx | null = null;
-  private readonly stdH: number;
 
   constructor(
     c: Course,
@@ -76,8 +74,6 @@ export class LoadSim {
     // 드럼 위 파렛트는 heading 0 (courseView와 같음)
     this.moving = new Pallet('moving', { x: c.drum.c.x, z: c.drum.c.z, heading: 0, y: DRUM_H }, 'drum');
     this.std = new Pallet('std', { x: c.stdPallet.c.x, z: c.stdPallet.c.z, heading: c.stdPallet.heading, y: 0 }, 'ground');
-    this.stdC = { ...c.stdPallet.c };
-    this.stdH = c.stdPallet.heading;
   }
 
   step(dt: number, v: Vehicle, mast: Mast, prev: { x: number; z: number; heading: number; speed: number }): void {
@@ -111,6 +107,7 @@ export class LoadSim {
 
     // 2. 표준 파렛트: 실린 파렛트가 표준 파렛트 윗면보다 낮으면 fwd 방향 겹친 만큼 밀고, 포크 날과도 본다
     if (std.state !== 'fallen' && near(std.pose)) {
+      const s0 = { x: std.pose.x, z: std.pose.z };
       if (mv.state === 'forks' && mv.pose.y < std.pose.y + PALLET_H) {
         // 실린 파렛트가 이번 스텝 fwd로 나간 거리 (차 이동 + 미끄러짐)
         const adv = (mv.pose.x - mv0.x) * fwd.x + (mv.pose.z - mv0.z) * fwd.z;
@@ -119,6 +116,11 @@ export class LoadSim {
       ev.push(...std.step(f, moved, this.supportFor(std)));
       ev.push(...this.offDrum(std));
       this.checked++;
+      // [아스트라 2026-12-03] 표준 파렛트가 밀리면 그 위에 놓인 파렛트도 같이 (받침이 빠져 공중에 남지 않게)
+      if (mv.state === 'rest' && mv.support === 'std') {
+        mv.pose.x += std.pose.x - s0.x;
+        mv.pose.z += std.pose.z - s0.z;
+      }
     }
 
     // 3. 드럼통: 포크 날·백레스트·실린 파렛트가 드럼 높이 아래로 원기둥에 파고든 깊이 (위에 놓인 파렛트는 받침이라 접촉 아님)
@@ -180,7 +182,8 @@ export class LoadSim {
         const c = Math.cos(s.pose.heading);
         const sn = Math.sin(s.pose.heading);
         if (Math.abs(dx * c + dz * sn) < H && Math.abs(dx * sn - dz * c) < H)
-          return { top: s.pose.y + PALLET_H, kind: 'std', c: this.stdC, heading: this.stdH };
+          // [아스트라 2026-12-03] 하차 어긋남은 지금 표준 파렛트 기준 (밀렸으면 밀린 자리). c는 살아 있는 자세라 포크를 뺄 때 값으로 잼
+          return { top: s.pose.y + PALLET_H, kind: 'std', c: s.pose, heading: s.pose.heading };
       }
       return { top: 0, kind: 'ground' };
     };
@@ -196,7 +199,7 @@ export class LoadSim {
   /**
    * 실린 파렛트가 표준 파렛트에 fwd 방향으로 파고든 만큼 표준 파렛트를 민다.
    * 정면으로 부딪칠 때만 (fwd 깊이가 옆 겹침보다 작음): 옆에서 미끄러져 들어오면 밀지 않는다.
-   * 한 스텝에 미는 양은 실린 파렛트가 이번 스텝 fwd로 나간 만큼까지 (adv + PUSH_SLACK)
+   * 한 스텝에 미는 양은 실린 파렛트가 이번 스텝 fwd로 나간 만큼까지 (adv + PUSH_SLACK), 안 나갔으면(adv ≤ 0) 안 밂
    */
   private pushStd(fwd: P, axle: P, adv: number): LoadEvent[] {
     const a = this.moving.pose;
@@ -211,7 +214,9 @@ export class LoadSim {
     if (lat <= 0) return [];
     const depth = ua + halfAlong(a.heading, fwd) - (ub - halfAlong(b.heading, fwd));
     if (depth <= 0 || depth > lat) return [];
-    const pen = Math.min(depth, Math.max(adv, 0) + PUSH_SLACK);
+    // [아스트라 2026-12-03] 앞으로 나가지 않았으면 밀지 않음 (서 있는데 매 스텝 PUSH_SLACK이 쌓이던 것)
+    if (adv <= 0) return [];
+    const pen = Math.min(depth, adv + PUSH_SLACK);
     b.x += fwd.x * pen;
     b.z += fwd.z * pen;
     return [{ t: 'pushed', who: 'std', dist: pen }];
