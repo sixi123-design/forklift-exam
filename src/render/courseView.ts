@@ -8,6 +8,7 @@ import type { Course, LineId, P } from '../sim/course/courseGeo';
 import type { PalletPose } from '../sim/load/pallet';
 import type { QLevel } from '../ui/quality';
 import { farRidge, skyDome } from './backdrop';
+import { buildYard, padBounds } from './examYard';
 import { groundTex, worldUv } from './groundTex';
 import { DRUM_H, makeCargo, makeDrum, makePallet, PALLET_H } from './palletView';
 import { gradientMap } from './toon';
@@ -62,10 +63,7 @@ export class CourseView {
       return m;
     };
     // 코스 판 (아스팔트): 링 바깥 + 2m
-    const zTop = -11.6 * D - 3;
-    const zBot = 11.8 * D + 2.5;
-    const xL = Math.min(-9.4 * D, -9 * D) - 3;
-    const xR = 9.4 * D + 3;
+    const { zTop, zBot, xL, xR } = padBounds(D);
     const pad = new THREE.PlaneGeometry(xR - xL, zBot - zTop).rotateX(-Math.PI / 2).translate((xL + xR) / 2, 0, (zTop + zBot) / 2);
     worldUv(pad, 'asphalt');
     const padMesh = new THREE.Mesh(pad, mat(0x8d8f92, 'asphalt'));
@@ -120,6 +118,8 @@ export class CourseView {
   }
 
   private buildBackdrop() {
+    // 시험장 둘레 (난간·사무실·차양·정비동·조명탑): 노드 테스트에서도 만듦 (그리기 수 확인)
+    this.group.add(buildYard(this.c.D, this.quality));
     if (typeof document === 'undefined') return;
     this.group.add(skyDome(0x7fb6e6, 0xdbe9f2, 'sky'));
     if (this.quality > 0) this.group.add(farRidge(0x8fa79a, 0xdbe9f2, 'ridge'));
