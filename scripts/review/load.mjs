@@ -7,7 +7,7 @@ import { launch } from './cdp.mjs';
 
 const port = process.argv[2] ?? '5199';
 const fpsOnly = process.argv.includes('--fps');
-const url = `http://localhost:${port}/?debug`;
+const url = `http://localhost:${port}/?debug&mode=free`; // 7차부터 첫 화면이 홈: 자유 연습으로 바로 운전 (8차)
 const out = [];
 const log = (s) => {
   out.push(s);

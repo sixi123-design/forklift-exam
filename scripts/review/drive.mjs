@@ -1,7 +1,7 @@
 // 자유 운전 직접 해 보기: node scripts/review/drive.mjs [port]  (dev 서버가 떠 있어야 함)
 import { launch } from './cdp.mjs';
 const port = process.argv[2] ?? '5199';
-const url = `http://localhost:${port}/?debug`;
+const url = `http://localhost:${port}/?debug&mode=free`; // 7차부터 첫 화면이 홈: 자유 연습으로 바로 운전 (8차)
 const out = [];
 const metrics = (b, w, h) => b.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: true });
 
