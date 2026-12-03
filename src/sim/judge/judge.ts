@@ -323,9 +323,9 @@ export class Judge {
     if (this.hiT > JUDGE.heightHold) this.warn('W-HEIGHT', '주행 높이');
     this.tiltT = loaded && mast.tilt < JUDGE.tiltFwd && Math.abs(v.speed) > JUDGE.tiltSpeed ? this.tiltT + dt : 0;
     if (this.tiltT > JUDGE.tiltHold) this.warn('W-TILTFWD', '실은 채 전경');
-    // 드럼 바로 위에서 틸트 맞춤
+    // 드럼 바로 위에서 틸트 맞춤 (내려놓으러 왔을 때만: 처음 들고 나서 뒤로 기울이는 것은 맞는 순서) [5차 2026-12-04 골든 런]
     const d = load.drum.c;
-    const overDrum = loaded && Math.hypot(mv.pose.x - d.x, mv.pose.z - d.z) < DRUM_R + H && mv.pose.y >= DRUM_H && mv.pose.y - DRUM_H < JUDGE.drumAbove;
+    const overDrum = loaded && this.stage === 'place' && Math.hypot(mv.pose.x - d.x, mv.pose.z - d.z) < DRUM_R + H && mv.pose.y >= DRUM_H && mv.pose.y - DRUM_H < JUDGE.drumAbove;
     if (!overDrum) this.drumTilt0 = null;
     else if (this.drumTilt0 === null) this.drumTilt0 = mast.tilt;
     else if (Math.abs(mast.tilt - this.drumTilt0) > JUDGE.drumTilt) {

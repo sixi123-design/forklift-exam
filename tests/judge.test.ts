@@ -193,6 +193,24 @@ test('D-NOLOAD: leaving work zone 1 before loading', () => {
   expect(r.fails()).toEqual(['D-NOLOAD']);
 });
 
+test('tilting back right after lifting off the drum is the normal pickup, not W-DRUMTILT', () => {
+  const r = new JRig();
+  r.start();
+  const d = r.c.drum.c;
+  const holeMid = DRUM_H + PALLET_DIM.bottom + (PALLET_DIM.gap - m.forkT) / 2;
+  r.moveTo(d.x - S / 2 - 0.3 - TIP, d.z, 0);
+  r.fork(holeMid);
+  r.tick();
+  r.drive(0.3 + m.forkLen);
+  r.raiseTo(holeMid + 0.08);
+  for (let i = 1; i <= 20; i++) {
+    r.mast.tilt = (4 * Math.PI) / 180 * (i / 20);
+    r.tick();
+  }
+  expect(r.load.moving.state).toBe('forks');
+  expect(r.fixes()).not.toContain('W-DRUMTILT');
+});
+
 test('pickup at the drum starts the forward course; D-SHORT when inserted 20cm short', () => {
   const r = new JRig();
   r.start();
