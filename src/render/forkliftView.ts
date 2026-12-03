@@ -523,7 +523,8 @@ export class ForkliftView {
 
     // 마스트: 경사, 안쪽 레일 = (높이 − 자유 인상)의 절반, 캐리지 = 높이
     this.mast.rotation.z = p.tilt;
-    const h = Math.max(0, p.lift);
+    // 높이는 부호 그대로 (후경으로 땅에 얹히면 시뮬 높이가 살짝 음수 — 판정 모양 = 화면 모양). 레일만 0 아래로 안 감
+    const h = p.lift;
     const innerUp = Math.max(0, h - FREE_LIFT) / 2;
     this.inner.position.y = innerUp;
     this.carriage.position.y = h - PIVOT.y;

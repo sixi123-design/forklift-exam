@@ -64,27 +64,51 @@ export function leverCurve(v: number): number {
   return x * Math.abs(x);
 }
 
+/** 포크 가장 낮은 곳이 땅(0)에 닿는 리프트 값 (lowY는 lift에 cos(tilt)로 비례) */
+export function groundLift(m: ForkliftSpec, tilt: number): number {
+  return -forkGeom(m, 0, tilt).lowY / Math.cos(tilt);
+}
+
 export class Mast {
   readonly p: MastParams;
-  lift = 0;
+  /**
+   * 리프트 실린더가 받치는 높이. 레버로만 바뀐다.
+   * 포크가 땅에 얹히면 캐리지는 이보다 위에 있고 체인이 느슨하다 → 다시 기울이면 그만큼 도로 내려온다.
+   */
+  cyl = 0;
+  /** 실제 포크 높이 = max(실린더, 땅에 닿는 높이) */
+  private h = 0;
   tilt = 0;
   input = { lift: 0, tilt: 0 };
   atEnd = false;
   onGround = true;
+  /** 실린더가 가장 내려간 곳: 후경 끝에서 뒤꿈치가 땅에 닿는 높이 */
+  private readonly cylMin: number;
 
   constructor(
     readonly m: ForkliftSpec,
     params: Partial<MastParams> = {},
   ) {
     this.p = { ...MAST_PARAMS, ...params };
+    this.cylMin = groundLift(m, m.tiltBack);
+    // 출발 전엔 끝까지 내려 땅에 놓아 둠 (공개문제: 주차보조선에 포크를 내려놓음)
+    this.cyl = this.cylMin;
     this.tilt = this.p.startTilt;
     this.settle();
   }
 
-  /** 포크가 땅 밑이면 가장 낮은 곳이 0이 되게 들어 올림 (lowY는 lift에 cos(tilt)로 비례) */
+  /** 포크 아랫면 높이 (캐리지 기준, 기울기 전) */
+  get lift(): number {
+    return this.h;
+  }
+  /** 바깥(시험·연출)에서 높이를 바로 정할 때: 실린더를 그 높이로 */
+  set lift(v: number) {
+    this.cyl = Math.max(this.cylMin, Math.min(this.m.liftMax, v));
+    this.settle();
+  }
+
   private settle() {
-    const low = forkGeom(this.m, this.lift, this.tilt).lowY;
-    if (low < 0) this.lift = Math.min(this.m.liftMax, this.lift - low / Math.cos(this.tilt));
+    this.h = Math.min(this.m.liftMax, Math.max(this.cyl, groundLift(this.m, this.tilt)));
     this.onGround = this.geom.lowY <= 0.005;
   }
 
@@ -101,11 +125,11 @@ export class Mast {
     // 리프트
     // 밸브가 여는 만큼(곡선) 흐르되, 올림·틸트는 펌프 유량(rpm)을 넘지 못함
     const dl = (lv > 0 ? Math.min(p.vLift * lv, p.vLift * rpm) : p.vLower * lv) * dt;
-    let lift = this.lift + dl;
-    if (lift >= m.liftMax) {
+    let cyl = this.cyl + dl;
+    if (cyl >= m.liftMax) {
       if (lv > 0) end = true;
-      lift = m.liftMax;
-    }
+      cyl = m.liftMax;
+    } else if (cyl <= this.cylMin) cyl = this.cylMin;
     // 틸트
     let tilt = this.tilt + Math.sign(tv) * Math.min(p.tiltRate * Math.abs(tv), p.tiltRate * rpm) * dt;
     if (tilt >= m.tiltBack) {
@@ -115,7 +139,7 @@ export class Mast {
       if (tv < 0) end = true;
       tilt = -m.tiltFwd;
     }
-    this.lift = lift;
+    this.cyl = cyl;
     this.tilt = tilt;
     this.atEnd = end;
     this.settle();

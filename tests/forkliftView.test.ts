@@ -77,6 +77,7 @@ const POSES: [number, number][] = [
   [0.3, 0.1],
   [1.2, -0.08],
   [3.0, 0.2],
+  [-0.04, 0.2],
 ];
 test('rendered fork tip matches sim geometry', () => {
   for (const [lift, tilt] of POSES) {

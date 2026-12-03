@@ -28,13 +28,15 @@ test('idle pump flow caps speed: half lever already full speed', () => {
 test('small lever at idle is slower than full', () => {
   const a = new Mast(m);
   const b = new Mast(m);
+  const c0 = a.cyl;
   a.input.lift = 0.3;
   b.input.lift = 1;
   for (let i = 0; i < 30; i++) {
     a.step(1 / 60, 0.3);
     b.step(1 / 60, 0.3);
   }
-  expect(a.lift).toBeLessThan(b.lift * 0.8);
+  // 실린더 기준 (출발 직후는 땅에 얹혀 있어 처음 몇 cm는 체인 여유)
+  expect(a.cyl - c0).toBeLessThan((b.cyl - c0) * 0.8);
 });
 test('back tilt raises the tip', () => {
   expect(forkGeom(m, 0.3, 0.1).tipY).toBeGreaterThan(forkGeom(m, 0.3, 0).tipY);
@@ -53,14 +55,14 @@ test('lift speed follows rpm', () => {
   const a = new Mast(m);
   const b = new Mast(m);
   a.input.lift = b.input.lift = 1;
-  const a0 = a.lift;
-  const b0 = b.lift;
+  const a0 = a.cyl;
+  const b0 = b.cyl;
   for (let i = 0; i < 60; i++) {
     a.step(1 / 60, 0.3);
     b.step(1 / 60, 1);
   }
-  expect(b.lift - b0).toBeCloseTo(MAST_PARAMS.vLift, 2);
-  expect((a.lift - a0) / (b.lift - b0)).toBeCloseTo(0.3, 2);
+  expect(b.cyl - b0).toBeCloseTo(MAST_PARAMS.vLift, 2);
+  expect((a.cyl - a0) / (b.cyl - b0)).toBeCloseTo(0.3, 2);
 });
 test('lowering ignores rpm', () => {
   const a = new Mast(m);
@@ -104,4 +106,26 @@ test('clamps at stroke ends', () => {
 test('leverCurve is fine near center, full at ends', () => {
   expect(leverCurve(0.5)).toBeCloseTo(0.25);
   expect(leverCurve(-1)).toBe(-1);
+});
+test('ground push-up is released when tilting back', () => {
+  const s = new Mast(m);
+  s.input.tilt = -1;
+  for (let i = 0; i < 120; i++) s.step(1 / 60, 1);
+  s.input.tilt = 1;
+  for (let i = 0; i < 300; i++) s.step(1 / 60, 1);
+  expect(s.tilt).toBeCloseTo(m.tiltBack, 6);
+  expect(s.geom.lowY).toBeCloseTo(0, 4);
+  expect(s.onGround).toBe(true);
+});
+test('level after start rests on ground (chains slack, not floating)', () => {
+  const s = new Mast(m);
+  s.input.tilt = 1;
+  for (let i = 0; i < 60 && s.tilt < 0; i++) s.step(1 / 60, 0.3);
+  expect(s.geom.lowY).toBeCloseTo(0, 4);
+});
+test('after slack is taken up, lifting raises forks', () => {
+  const s = new Mast(m);
+  s.input.lift = 1;
+  for (let i = 0; i < 120; i++) s.step(1 / 60, 1);
+  expect(s.onGround).toBe(false);
 });

@@ -28,7 +28,8 @@ export class Lever {
   constructor(readonly el: HTMLElement) {
     this.track = el.querySelector('.lv-track') as HTMLElement;
     this.knob = el.querySelector('.knob') as HTMLElement;
-    el.addEventListener('pointerdown', (e) => this.down(e));
+    // 잡기는 트랙에서만: 아래 이름표를 누르면 트랙 밖이라 레버가 한 번에 끝까지 당겨짐 (최종 리뷰)
+    this.track.addEventListener('pointerdown', (e) => this.down(e));
     el.addEventListener('pointermove', (e) => this.move(e));
     el.addEventListener('pointerup', (e) => this.up(e));
     el.addEventListener('pointercancel', (e) => this.up(e));
