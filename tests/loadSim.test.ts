@@ -237,3 +237,47 @@ test('low carried pallet pushes std pallet ahead', () => {
   expect(us - um).toBeGreaterThanOrEqual(S - 1e-9);
   expect(toFork(r.sim.std.pose, r.ctx()).depth).toBeLessThanOrEqual(0);
 });
+
+/** 드럼 위 파렛트를 들어 1.5m 물러난 뒤 바닥을 y로 낮춤 */
+function carriedLow(y: number) {
+  const r = new Rig();
+  r.alignTo(r.c.drum.c, 0);
+  r.setLift(holeMid(DRUM_H));
+  r.drive(0.05 + m.forkLen - 0.02);
+  r.raise(0.1);
+  r.drive(-1.5);
+  r.raise(-(r.sim.moving.pose.y - y));
+  expect(r.sim.moving.state).toBe('forks');
+  expect(r.sim.moving.pose.y).toBeCloseTo(y, 2);
+  return r;
+}
+
+test('carried pallet driven low into drum -> drumTouch, no fall, no y jump', () => {
+  const r = carriedLow(0.2);
+  const y = r.sim.moving.pose.y;
+  // 파렛트 앞면이 드럼 옆면에 3cm 파고들 때까지
+  r.drive(1.5 - (S / 2 + DRUM_R) + 0.03);
+  expect(r.of('drumTouch').length).toBe(1);
+  expect(r.of('fall').length).toBe(0);
+  expect(r.sim.moving.state).toBe('forks');
+  expect(r.sim.moving.pose.y).toBeCloseTo(y, 9);
+  expect(r.sim.drum.active).toBe(true);
+});
+
+test('low carried pallet slid sideways over std pallet is not set down on it', () => {
+  const r = carriedLow(0.05);
+  const y = r.sim.moving.pose.y;
+  const sp = r.c.stdPallet.c;
+  const mv = r.sim.moving;
+  // 차째로 옮김: 실린 파렛트 중심이 표준 파렛트 옆(−z 1.2m), fwd(+x)로 0.3m 앞
+  const prev = { x: r.v.frontAxle.x, z: r.v.frontAxle.z, heading: r.v.heading, speed: 0 };
+  const off = { x: sp.x + 0.3 - mv.pose.x, z: sp.z - 1.2 - mv.pose.z };
+  r.v.frontAxle = { x: prev.x + off.x, z: prev.z + off.z };
+  r.sim.step(DT, r.v, r.mast, prev);
+  // 옆으로 1.2m (가운데가 표준 파렛트 사각형 안으로 들어감)
+  for (let i = 0; i < 120; i++) r.step(0, 0.01);
+  expect(Math.abs(mv.pose.z - sp.z)).toBeLessThan(0.05);
+  expect(mv.state).toBe('forks');
+  expect(mv.pose.y).toBeCloseTo(y, 9);
+  expect(r.of('place').length).toBe(0);
+});

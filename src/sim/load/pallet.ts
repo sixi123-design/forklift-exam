@@ -50,13 +50,13 @@ const deg = Math.PI / 180;
 /** 구멍에 들어갈 수 있는 방향 차 [가정] */
 const MAX_YAW = 10 * deg;
 /** 닿음 여유 (m) */
-const TOUCH = 0.005;
+export const TOUCH = 0.005;
 const S = PALLET_DIM.size;
 /** 실은 파렛트 미끄러짐: 나무-강철 마찰 [가정] */
 export const SLIDE = { mu: 0.35, g: 9.81 };
 /** 구멍 바닥·천장 (파렛트 바닥면 기준) */
 const FLOOR = PALLET_DIM.bottom;
-const CEIL = PALLET_DIM.bottom + PALLET_DIM.gap;
+export const CEIL = PALLET_DIM.bottom + PALLET_DIM.gap;
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -76,6 +76,18 @@ export function toFork(p: PalletPose, f: ForkCtx): { depth: number; gap: number;
 /** 포크 아랫면 높이 (u에서). 윗면은 + forkT (끝 0.16m는 얇아지지만 무시 [가정]) */
 export function forkBottomAt(g: ForkGeom, m: ForkliftSpec, u: number): number {
   return g.heelY + ((g.tipY - g.heelY) * (u - m.a)) / m.forkLen;
+}
+
+/** 포크가 들어간 구간 양 끝 u: 파렛트 앞면(백레스트~앞면 gap) ~ min(포크 끝, 파렛트 뒷면) */
+function spanAt(m: ForkliftSpec, gap: number): [number, number] {
+  const front = m.a + gap;
+  return [Math.max(front, m.a), Math.min(m.a + m.forkLen, front + S)];
+}
+
+/** 들어간 구간에서 포크 윗면 최댓값 (곧은 날이라 양 끝 중 하나). 실린 파렛트 바닥 = 이 값 − CEIL */
+export function forkTopOver(g: ForkGeom, m: ForkliftSpec, gap: number): number {
+  const [u0, u1] = spanAt(m, gap);
+  return Math.max(forkBottomAt(g, m, u0), forkBottomAt(g, m, u1)) + m.forkT;
 }
 
 interface Pending {
@@ -228,8 +240,7 @@ export class Pallet {
 
   /** 들어간 구간 양 끝 u: 파렛트 앞면 ~ min(포크 끝, 파렛트 뒷면) */
   private span(tf: { gap: number }, f: ForkCtx): [number, number] {
-    const front = f.m.a + tf.gap;
-    return [Math.max(front, f.m.a), Math.min(f.m.a + f.m.forkLen, front + S)];
+    return spanAt(f.m, tf.gap);
   }
 
   /** 들어간 구간에서 포크가 파렛트 높이 [y, y + PALLET_H]에 걸리나 (밑·위로 지나가는 포크는 밀지 않음: 드럼 위 파렛트 밑으로 드럼을 찌를 때) */
@@ -240,10 +251,9 @@ export class Pallet {
     return Math.min(b0, b1) < this.pose.y + PALLET_H && Math.max(b0, b1) + f.m.forkT > this.pose.y;
   }
 
-  /** 들어간 구간에서 포크 윗면 최댓값 (곧은 날이라 양 끝 중 하나) */
+  /** 들어간 구간에서 포크 윗면 최댓값 */
   private forkTop(tf: { gap: number }, f: ForkCtx): number {
-    const [u0, u1] = this.span(tf, f);
-    return Math.max(forkBottomAt(f.g, f.m, u0), forkBottomAt(f.g, f.m, u1)) + f.m.forkT;
+    return forkTopOver(f.g, f.m, tf.gap);
   }
 
   private shove(fx: number, fz: number, d: number) {

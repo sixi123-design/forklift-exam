@@ -50,7 +50,7 @@ export class Drum {
       ev.push({ t: 'drumTopple' });
       return ev;
     }
-    // 지금 남은 흔들림보다 세게 밀렸을 때만 새로 시작
+    // 지금 남은 흔들림보다 세게 밀렸을 때만 새로 시작 (날을 드럼에 박아 두면 매 스텝 다시 걸려 기운 채로 있음)
     const a = Math.min(W.k * pen, MAX_LEAN);
     const env = this.active ? this.amp * Math.exp(-W.damp * this.t) : 0;
     if (a > env && a >= STILL) {

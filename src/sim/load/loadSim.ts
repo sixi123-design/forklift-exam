@@ -10,7 +10,7 @@ import type { Course, P } from '../course/courseGeo';
 import { forkGeom, type Mast } from '../mast';
 import { LOADED_BRAKE, type Vehicle } from '../vehicle';
 import { Drum } from './drum';
-import { forkBottomAt, Pallet, toFork, type ForkCtx, type LoadEvent, type PalletPose, type SupportHit } from './pallet';
+import { CEIL, forkBottomAt, forkTopOver, Pallet, toFork, TOUCH, type ForkCtx, type LoadEvent, type PalletPose, type SupportHit } from './pallet';
 import { DRUM_H, DRUM_R, PALLET_DIM, PALLET_H } from './props';
 
 /** 접촉을 계산하는 거리 (m): 포크 끝 ~ 물체 중심 [가정] 포크 1.07m + 파렛트 반 변보다 넉넉히 */
@@ -22,7 +22,6 @@ const BACKREST_T = 0.05;
 const FORK_GROUND = 0.005;
 const S = PALLET_DIM.size;
 const H = S / 2;
-const CEIL = PALLET_DIM.bottom + PALLET_DIM.gap;
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
@@ -147,10 +146,7 @@ export class LoadSim {
     const fx = Math.cos(heading);
     const fz = Math.sin(heading);
     const uc = m.a + mv.gap + H;
-    const g = forkGeom(m, lift, tilt);
-    const u0 = Math.max(m.a + mv.gap, m.a);
-    const u1 = Math.min(m.a + m.forkLen, m.a + mv.gap + S);
-    const top = Math.max(forkBottomAt(g, m, u0), forkBottomAt(g, m, u1)) + m.forkT;
+    const top = forkTopOver(forkGeom(m, lift, tilt), m, mv.gap);
     return {
       x: axle.x + fx * uc + fz * rel.w,
       z: axle.z + fz * uc - fx * rel.w,
@@ -162,13 +158,16 @@ export class LoadSim {
   /**
    * 받침 조회 (자기 자신은 뺌). 우선순위: 드럼 → 표준 파렛트 → 땅.
    * 드럼은 파렛트 발자국이 드럼 윗면에 걸쳐 있으면 드럼 (중심이 반지름 밖이면 Pallet이 떨어뜨림).
+   * 실린 파렛트가 받침 윗면보다 낮으면 받침이 아니라 옆에서 닿은 것 → 건너뜀 (드럼·표준 파렛트로 뛰어오르지 않음)
    */
   private supportFor(self: Pallet): (x: number, z: number) => SupportHit {
+    const below = (top: number) => self.state === 'forks' && self.pose.y < top - TOUCH;
     return (x, z) => {
       const d = this.drum;
-      if (!d.toppled && Math.hypot(x - d.c.x, z - d.c.z) < DRUM_R + H) return { top: DRUM_H, kind: 'drum', c: d.c, heading: 0 };
+      if (!d.toppled && !below(DRUM_H) && Math.hypot(x - d.c.x, z - d.c.z) < DRUM_R + H)
+        return { top: DRUM_H, kind: 'drum', c: d.c, heading: 0 };
       const s = this.std;
-      if (self !== s && s.state === 'rest') {
+      if (self !== s && s.state === 'rest' && !below(s.pose.y + PALLET_H)) {
         const dx = x - s.pose.x;
         const dz = z - s.pose.z;
         const c = Math.cos(s.pose.heading);
