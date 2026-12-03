@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { FORKLIFT } from '../src/config/forklift';
 import { EXAM, PRACTICE, type ModeFlags } from '../src/core/ruleEngine';
 import { buildCourse, COURSE_D } from '../src/sim/course/courseGeo';
-import { FWD_ROUTE, Route } from '../src/sim/judge/area';
+import { FWD_ROUTE, REV_ROUTE, Route } from '../src/sim/judge/area';
 import { Judge, type JudgeEvent } from '../src/sim/judge/judge';
 import { JUDGE, JUDGE_RULES, NOT_JUDGED } from '../src/sim/judge/rules';
 import { makeResult } from '../src/sim/judge/score';
@@ -124,6 +124,35 @@ test('before the signal nothing is judged', () => {
   r.moveTo(COURSE_D.X_START * r.D + 1, r.v.frontAxle.z, 0);
   expect(r.ev).toEqual([]);
   expect(r.j.stage).toBe('ready');
+});
+
+test('[강사 검토 2026-12-04] D-START can be switched off until a real start signal exists', () => {
+  const r = new JRig();
+  r.j.startCheck = false;
+  r.j.signal();
+  r.tick(60 * 60 + 5);
+  expect(r.fails()).toEqual([]);
+});
+
+test('[최종 검토 I1] W-DRUMTILT: tilting while the carried pallet hangs just above the drum on the way back', () => {
+  const r = new JRig();
+  r.start();
+  r.pickupAtDrum();
+  r.j.stage = 'courseRev';
+  r.j.route = new Route(REV_ROUTE);
+  for (const c of REV_ROUTE) r.j.route.at(c);
+  r.drive(1.5);
+  const mv = r.load.moving;
+  expect(mv.state).toBe('forks');
+  expect(mv.pose.y - DRUM_H).toBeLessThan(JUDGE.drumAbove);
+  expect(r.fixes()).not.toContain('W-DRUMTILT');
+  const t0 = r.mast.tilt;
+  for (let i = 1; i <= 20; i++) {
+    r.mast.tilt = t0 - ((2 * deg) * i) / 20;
+    r.tick();
+  }
+  expect(r.fixes()).toContain('W-DRUMTILT');
+  expect(r.fails()).toEqual([]);
 });
 
 test('D-START: not across the start line a minute after the signal', () => {
@@ -326,6 +355,36 @@ test('back line touch with the tips (forward tilt) is accepted; then reload', ()
   expect(r.fails()).toEqual([]);
 });
 
+test('[강사 검토 2026-12-04] W-BACKFLAT is measured where the forks really touch: tips only is fine, flat forks are a fix', () => {
+  const r = new JRig();
+  atBackLine(r);
+  r.fork(0, -3 * deg);
+  r.tick(10);
+  expect(r.j.backTouched).toBe(true);
+  expect(r.fixes()).not.toContain('W-BACKFLAT');
+  const q = new JRig();
+  atBackLine(q, -0.5);
+  q.fork(0, 0);
+  q.tick(10);
+  expect(q.j.backTouched).toBe(true);
+  expect(q.fixes()).toContain('W-BACKFLAT');
+});
+
+test('[최종 검토 I3] forks dropping to the ground while pulling out of an over-lowered unload is clause 12, not 13', () => {
+  const r = new JRig();
+  carryToStub(r);
+  const mv = r.load.moving;
+  const sp = r.c.stdPallet.c;
+  r.moveTo(sp.x, sp.z + m.a + mv.gap + S / 2, N);
+  r.fork(0.25);
+  while (mv.state === 'forks') r.raiseTo(r.mast.lift - 0.005, 1);
+  // 레버를 조금 더 내림: 포크가 이동 파렛트 아랫판까지 내려감
+  r.raiseTo(0, 30);
+  r.drive(-1.2);
+  expect(r.fails()).not.toContain('D-BACKLINE');
+  expect(r.fails()).toContain('D-GROUND');
+});
+
 test('D-BACKLINE: forks put down off the back line, or dragged along it', () => {
   const r = new JRig();
   atBackLine(r, -0.4);
@@ -380,9 +439,10 @@ test('[아스트라 2026-12-04] exam: after the fail at pickup no stage moves on
 test('D-NOLOAD: after unloading, forks pulled well past the back line', () => {
   const r = new JRig();
   atBackLine(r);
-  r.drive(-0.4);
+  // 1m까지는 지나쳤다 살짝 전진해 내리는 교정 [강사 검토 2026-12-04]
+  r.drive(-0.9);
   expect(r.fails()).toEqual([]);
-  r.drive(-0.4);
+  r.drive(-0.3);
   expect(r.fails()).toEqual(['D-NOLOAD']);
 });
 

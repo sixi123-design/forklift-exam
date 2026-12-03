@@ -133,6 +133,9 @@ export class Judge {
     this.engine = new RuleEngine(JUDGE_RULES, flags, 1.5);
   }
 
+  /** 신호 뒤 1분 출발 실격(실격 4)을 볼지. 진짜 출발 신호(준비 버튼·시작 점검)가 생기는 6단계 전까지 연습 화면은 끔 [강사 검토 2026-12-04] */
+  startCheck = true;
+
   /** 감독위원 출발 신호: 여기서부터 판정·1분 시계 */
   signal(): void {
     if (this.stage !== 'ready') return;
@@ -165,12 +168,14 @@ export class Judge {
     const tipMoved = Math.hypot(tip.x - prevTip.x, tip.z - prevTip.z);
     const flags = this.engine.flags;
     this.t += dt;
+    /** 이번 스텝을 시작할 때 단계 (같은 스텝에 단계가 바뀌어도 땅 닿음은 포크가 있던 단계로 봄) */
+    const stage0 = this.stage;
     if (CLOCK.has(this.stage)) this.taskT += dt;
     const xs = COURSE_D.X_START * c.D;
 
     // 1. 시간
     if (flags.timeLimit) {
-      if (this.edge('start', this.stage === 'toStart' && this.t > JUDGE.startLimit)) this.fail('D-START', '신호 뒤 1분');
+      if (this.edge('start', this.startCheck && this.stage === 'toStart' && this.t > JUDGE.startLimit)) this.fail('D-START', '신호 뒤 1분');
       if (this.edge('time', CLOCK.has(this.stage) && this.taskT > JUDGE.timeLimit)) this.fail('D-TIME', '4분');
     }
 
@@ -297,7 +302,8 @@ export class Judge {
     if ((this.stage === 'backLine' || this.stage === 'reload') && onBack) {
       if (!this.backTouched) {
         this.backTouched = true;
-        const len = this.contactLen(g, JUDGE.touchY);
+        // 닿은 길이는 실제 닿은 곳(5mm)으로: 2cm로 재면 3° 전경해 끝만 대도 0.38m [강사 검토 2026-12-04]
+        const len = this.contactLen(g, 0.005);
         if (len > JUDGE.backFlat) this.warn('W-BACKFLAT', '포크 전체가 땅에');
         if (this.stage === 'backLine') this.setStage('reload');
       }
@@ -308,7 +314,8 @@ export class Judge {
       this.drag = 0;
       if (!onLine) {
         // 후진선 터치 단계(아직 못 댐)에서 선 밖에 내린 것은 실격 13, 그 밖은 실격 12 [아스트라 2026-12-04]
-        if (this.stage === 'backLine') this.fail('D-BACKLINE', '후진선 밖 땅에 닿음');
+        // 하차하고 포크를 빼는 그 스텝에 떨어진 포크는 하차 자리 일이라 실격 12 [최종 검토 I3]
+        if (this.stage === 'backLine' && stage0 === 'backLine') this.fail('D-BACKLINE', '후진선 밖 땅에 닿음');
         else this.fail('D-GROUND', '포크가 땅에 닿음');
       }
     } else if (low && this.groundOnLine) {
@@ -326,13 +333,16 @@ export class Judge {
     if (this.edge('high', drive && g.heelY > JUDGE.highY)) this.fail('D-HIGH', '주행구간');
     const moving = Math.abs(v.speed) > 0.1;
     const [lo, hi] = JUDGE.heightBand;
-    this.hiT = drive && moving && (this.stage === 'toStart' || CLOCK.has(this.stage)) && (g.heelY < lo || g.heelY > hi) ? this.hiT + dt : 0;
+    // 후진선 터치 작업(backLine·reload)은 포크를 내렸다 구멍 높이로 올리는 게 맞는 동작이라 안 셈 [강사 검토 2026-12-04]
+    const heightStage = (this.stage === 'toStart' || CLOCK.has(this.stage)) && this.stage !== 'backLine' && this.stage !== 'reload';
+    this.hiT = drive && moving && heightStage && (g.heelY < lo || g.heelY > hi) ? this.hiT + dt : 0;
     if (this.hiT > JUDGE.heightHold) this.warn('W-HEIGHT', '주행 높이');
     this.tiltT = loaded && mast.tilt < JUDGE.tiltFwd && Math.abs(v.speed) > JUDGE.tiltSpeed ? this.tiltT + dt : 0;
     if (this.tiltT > JUDGE.tiltHold) this.warn('W-TILTFWD', '실은 채 전경');
     // 드럼 바로 위에서 틸트 맞춤 (내려놓으러 왔을 때만: 처음 들고 나서 뒤로 기울이는 것은 맞는 순서) [5차 2026-12-04 골든 런]
     const d = load.drum.c;
-    const overDrum = loaded && this.stage === 'place' && Math.hypot(mv.pose.x - d.x, mv.pose.z - d.z) < DRUM_R + H && mv.pose.y >= DRUM_H && mv.pose.y - DRUM_H < JUDGE.drumAbove;
+    // 후진 코스를 다 돌고 박스로 돌아와 실린 채 드럼 위에 있을 때 [최종 검토 I1: 'place'는 이미 내려놓은 뒤라 실린 때가 없음]
+    const overDrum = loaded && this.stage === 'courseRev' && !!this.route?.done && Math.hypot(mv.pose.x - d.x, mv.pose.z - d.z) < DRUM_R + H && mv.pose.y >= DRUM_H && mv.pose.y - DRUM_H < JUDGE.drumAbove;
     if (!overDrum) this.drumTilt0 = null;
     else if (this.drumTilt0 === null) this.drumTilt0 = mast.tilt;
     else if (Math.abs(mast.tilt - this.drumTilt0) > JUDGE.drumTilt) {
@@ -374,8 +384,11 @@ export class Judge {
     if (shortfall > JUDGE.short) {
       this.shortDone = true;
       this.fail('D-SHORT', '덜 꽂고 듦');
-    } else if (shortfall > JUDGE.insertMark) this.warn('W-INSERT', '삽입 표시가 보임');
-    else this.shortDone = false;
+    } else {
+      // 이번에 제대로 꽂았으면 미끄러짐을 다시 봄 [최종 검토 M2]
+      this.shortDone = false;
+      if (shortfall > JUDGE.insertMark) this.warn('W-INSERT', '삽입 표시가 보임');
+    }
     if (this.mvPush > JUDGE.insertPush) this.warn('W-PUSH', '꽂다가 밂');
     this.mvPush = 0;
     const s = this.stage;
@@ -387,7 +400,7 @@ export class Judge {
       this.redoBase = PALLET_H;
       this.setStage('courseFwd');
     } else if (s === 'backLine' && from === 'std') {
-      this.fail('D-COURSE', '후진선 터치 안 함');
+      this.fail('D-COURSE', '후진선 터치 전에 다시 듦');
       this.startRev(cell);
     } else if (s === 'reload' && from === 'std') this.startRev(cell);
     else if (s === 'place') {

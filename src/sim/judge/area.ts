@@ -26,6 +26,8 @@ export function cellOf(c: Course, p: P): Cell {
   }
   if (r >= RING_IN) {
     if (ax <= LANE) return z < 0 ? 'j12' : 'j6';
+    // 6시는 개구부(모서리 곡선 포함)만큼 넓게: 선 안 밟고 박스에서 나와도 앞차축이 LANE 밖일 수 있음 [최종 검토 M1]
+    if (z > 0 && ax <= OPEN + FILLET) return 'j6';
     if (Math.abs(z) <= LANE) return x > 0 ? 'j3' : 'j9';
     return x > 0 ? (z < 0 ? 'qNE' : 'qSE') : z < 0 ? 'qNW' : 'qSW';
   }

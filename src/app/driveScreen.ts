@@ -56,6 +56,8 @@ export class DriveScreen {
   readonly judge: Judge;
   /** 판정 사건 기록 (실격·고칠 점·단계·끝) */
   readonly judgeLog: JudgeEvent[] = [];
+  /** 이번 판에 실격 알림을 이미 띄움 */
+  private failShown = false;
   /** ?debug 자동 운전: 매 스텝 입력을 대신 정함 */
   auto: { control(dt: number): boolean } | null = null;
   /** 드럼을 흔들림·전도로 그렸음: 끝나면 한 번 똑바로 세움 */
@@ -72,6 +74,8 @@ export class DriveScreen {
     this.load = new LoadSim(this.c, FORKLIFT);
     // [5차 판정] 신호는 화면을 연 순간 (출발 점검 화면에서 주는 신호는 6단계)
     this.judge = new Judge(this.c, FORKLIFT, PRACTICE);
+    // 신호 뒤 1분 실격은 진짜 출발 신호(준비 버튼·시작 점검, 6단계)가 생길 때까지 끔 [강사 검토 2026-12-04]
+    this.judge.startCheck = false;
     this.judge.signal();
     scene.add(this.course.group, this.fork.root);
     this.wheel = new SteeringWheel($('wheel-ctl'));
@@ -182,6 +186,9 @@ export class DriveScreen {
       this.judgeLog.push(e);
       if (e.t === 'fail') {
         failed = true;
+        // 한 판에 실격 알림은 처음 하나만 (그 뒤 자유롭게 몰아도 알림·진동이 쌓이지 않음) [최종 검토 I2]
+        if (this.failShown) continue;
+        this.failShown = true;
         buzz([40, 30, 40]);
         this.toast(`${e.v.title} · 실격`);
       } else if (e.t === 'finish' && !failed) {

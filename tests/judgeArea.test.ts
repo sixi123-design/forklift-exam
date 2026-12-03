@@ -90,3 +90,9 @@ test('zones: ring is the drive section, stub and 12 o clock crossing are work zo
   // 후진선 남쪽 세로 통로 = 주행구간
   expect(inDriveSection(c, front(0, -5 * D, -Math.PI / 2))).toBe(true);
 });
+
+test('[최종 검토 M1] six o clock: the ring band as wide as the box opening (with fillets) is j6, not qSE or qSW', () => {
+  expect(cellOf(c, { x: 1.45, z: 8.6 * D })).toBe('j6');
+  expect(cellOf(c, { x: -1.6, z: 8.6 * D })).toBe('j6');
+  expect(cellOf(c, ring(45))).toBe('qSE');
+});
