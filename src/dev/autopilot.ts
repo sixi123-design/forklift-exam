@@ -1,5 +1,6 @@
 /**
- * 자동 운전 (골든 런·직접 해 보기용, ?debug에서만 화면에 붙음). 실제 Vehicle·Mast·LoadSim을 페달·레버·핸들 입력으로만 몬다.
+ * 자동 운전: 골든 런·직접 해 보기, 배우기 시범·레슨 시작 자리·구간 다시 하기 (6단계). 실제 Vehicle·Mast·LoadSim을 페달·레버·핸들 입력으로만 몬다.
+ * 표시(Mark)는 스텝을 쓰지 않는 이름표: from 표시에서 시작해 until 표시에서 멈출 수 있다 (표시를 더해도 골든 런은 그대로).
  *
  * - 경로는 앞차축 가운데가 지나갈 선(직선·원호)으로 도면 값에서 만든다. 후진은 진행 방향(차 뒤쪽)으로 같은 식.
  * - 핸들: 앞차축은 외바퀴처럼 움직이므로 곡률 κ(진행 방향 왼쪽 +)를 바로 고른다 → 전진 steer = atan(κ·축간), 후진은 부호 반대.
@@ -98,7 +99,20 @@ export class PathB {
   }
 }
 
-type Task = { name: string; f: (dt: number) => boolean };
+type Task = { name: string; f: (dt: number) => boolean; mark?: Mark };
+
+/**
+ * 구간 표시 (작업 순서 그대로):
+ * drumFront 드럼 앞 포크 끝 1m에 섬 · loaded 들고 틸트 뒤로 · fwdStart 전진 코스 출발 자리 · stubFront 하차 통로 표준 파렛트 앞 ·
+ * reloadReady 후진선 터치 뒤 포크를 구멍 높이로 · revStart 다시 상차해 후진 기어 · boxBack 후진 코스를 돌아 출발 구역에 섬 · end 끝
+ */
+export type Mark = 'drumFront' | 'loaded' | 'fwdStart' | 'stubFront' | 'reloadReady' | 'revStart' | 'boxBack' | 'end';
+export const MARKS: readonly Mark[] = ['drumFront', 'loaded', 'fwdStart', 'stubFront', 'reloadReady', 'revStart', 'boxBack', 'end'];
+/** 이 표시에서 시작해(차가 그 자리에 있어야 함) until 표시에서 멈춤 */
+export interface PilotRange {
+  from?: Mark;
+  until?: Mark;
+}
 
 export class Autopilot {
   readonly plan: PilotPlan;
@@ -110,17 +124,32 @@ export class Autopilot {
   /** 경로 따라가기 상태 */
   private path: Pt[] | null = null;
   private pi = 0;
+  /** 여기(작업 번호)에 오면 끝 (until 표시) */
+  private end: number;
 
   constructor(
     readonly rig: PilotRig,
     plan: Partial<PilotPlan> = {},
+    range: PilotRange = {},
   ) {
     this.plan = { ...DEFAULT_PLAN, ...plan, geo: { ...DEFAULT_GEO, ...plan.geo } };
     this.build();
+    const at = (m: Mark) => this.tasks.findIndex((t) => t.mark === m);
+    this.end = range.until && at(range.until) >= 0 ? at(range.until) : this.tasks.length;
+    if (range.from && at(range.from) >= 0) this.i = at(range.from);
+    this.skipMarks();
   }
 
   get done(): boolean {
-    return this.i >= this.tasks.length;
+    return this.i >= this.end;
+  }
+  /** 이 표시가 이번 판 작업에 있나 (틀린 판은 중간에 끝남) */
+  has(m: Mark): boolean {
+    return this.tasks.some((t) => t.mark === m);
+  }
+  /** 표시는 스텝을 쓰지 않고 지나감 */
+  private skipMarks() {
+    while (this.i < this.end && this.tasks[this.i].mark) this.i++;
   }
   get task(): string {
     return this.tasks[this.i]?.name ?? 'done';
@@ -144,6 +173,7 @@ export class Autopilot {
       this.path = null;
       mast.input.lift = 0;
       mast.input.tilt = 0;
+      this.skipMarks();
     }
     return this.done;
   }
@@ -205,6 +235,9 @@ export class Autopilot {
   // ---------- 동작 ----------
   private add(name: string, f: (dt: number) => boolean) {
     this.tasks.push({ name, f });
+  }
+  private mark(m: Mark) {
+    this.tasks.push({ name: `#${m}`, f: () => true, mark: m });
   }
   /** 서서 기어 바꾸기 */
   private gear(g: Gear) {
@@ -341,15 +374,18 @@ export class Autopilot {
     this.gear('F');
     // 2. 드럼 앞 (파렛트 앞면에서 포크 끝 1m)까지 가며 구멍 높이로
     this.follow('드럼 앞으로', () => new PathB(this.rig.v.frontAxle.x, zBox, 0).lineTo(drum.x - S / 2 - 1.0 - m.a - m.forkLen, zBox), 1, plan.vmax);
+    this.mark('drumFront');
     this.fork('구멍 높이', holeOnDrum, 0);
     this.creep('꽂기', 1, 0.35, () => gapTo(mv.pose) - 0.005 - plan.shortInsert);
     this.fork('들기', holeOnDrum + 0.08, 4 * deg);
+    this.mark('loaded');
     // 3. 후진·정지 → 포크 20~30cm
     this.gear('R');
     this.creep('드럼에서 물러남', -1, 0.6, () => this.rig.v.frontAxle.x - (drum.x - S / 2 - 0.3 - m.a - m.forkLen - 0.5));
     this.fork('포크 25cm', 0.25, null);
     this.creep('전진 코스 자리로', -1, 0.9, () => this.rig.v.frontAxle.x - x0Fwd);
     this.gear('F');
+    this.mark('fwdStart');
 
     // 4. 전진 코스: 박스 → 개구부 → 세로 통로 북진 → 중앙 우회전 → 3시 → 링 → 12시 → 스텁
     const xN = plan.hitLine ? 0.95 : 0.3;
@@ -388,6 +424,7 @@ export class Autopilot {
       2 * deg,
     );
     if (plan.wrongTurn) return;
+    this.mark('stubFront');
 
     // 5. 하차: 틸트 수평 먼저, 그다음 높이 → 표준 파렛트 위까지 → 내려놓기 → 후진
     this.fork('틸트 수평·높이', 0.3, 0);
@@ -404,11 +441,13 @@ export class Autopilot {
     } else {
       this.creep('조금 후진', -1, 0.6, () => std.z + S / 2 + m.a + 2.0 - this.rig.v.frontAxle.z);
     }
+    this.mark('reloadReady');
     // 7. 다시 전진해 상차
     this.gear('F');
     this.creep('다시 꽂기', 1, 0.6, () => gapTo(mv.pose) - 0.005);
     this.fork('다시 들기', holeOnStd + 0.08, 4 * deg);
     this.gear('R');
+    this.mark('revStart');
 
     // 8. 후진 코스: 세로 통로 남쪽 → 중앙에서 서쪽 → 9시 → 링 → 6시 → 개구부 → 박스 (진행 방향 기준 경로)
     const ringR = geo.ringR;
@@ -444,6 +483,7 @@ export class Autopilot {
       2 * deg,
     );
     this.gear('F');
+    this.mark('boxBack');
     // 9. 드럼 위에 내려놓기: 무릎 위~눈높이로 들고, 틸트는 미리 수평
     this.fork('드럼 높이로·틸트 수평', DRUM_H + 0.12, 0);
     this.creep('드럼 위로', 1, 0.5, () => drum.x - (this.rig.v.frontAxle.x + m.a + mv.gap + S / 2));
@@ -456,5 +496,6 @@ export class Autopilot {
     this.creep('원위치로', -1, plan.vmax, () => this.rig.v.frontAxle.x - home.x);
     this.fork('포크 수평으로 내려놓기', 'ground', 0, 1);
     this.gear('N');
+    this.mark('end');
   }
 }

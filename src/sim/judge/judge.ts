@@ -368,6 +368,13 @@ export class Judge {
     return this.out;
   }
 
+  /** 고칠 점 기록을 지움 (6단계: 자동 운전으로 빨리 감아 만든 자리에서 사람이 이어 할 때, 자동 운전 몫은 안 셈) */
+  clearFixes(): void {
+    const keep = this.engine.violations.filter((v) => v.kind !== 'warning');
+    this.engine.violations.length = 0;
+    this.engine.violations.push(...keep);
+  }
+
   /** 차를 순간이동했을 때 (시험·연출 전용): 다음 스텝에 옛 자리에서 쓸어 보지 않음 */
   resetMotion(): void {
     this.prevRects = null;
