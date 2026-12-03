@@ -51,6 +51,8 @@ const X_LOAD = 3.0;
 const OPEN = 1.3;
 /** 개구부 모서리 곡선 반지름 [가정, 도면 상세도에 치수 없음] */
 const FILLET = 0.8;
+/** 도면 값 (단위 D). 판정(구역·경로 칸)이 같은 값을 읽음 (판정 모양 = 화면 모양) */
+export const COURSE_D = { RING_OUT, RING_IN, LANE, STUB_END, BOX_TOP, BOX_BOT, X_PARK, X_PARK_AUX, X_START, X_LOAD, OPEN, FILLET } as const;
 /** 후진선: 섬 위끝 높이 (도면 비율로 읽음, 강사 확인) */
 export const BACK_LINE = Math.sqrt(RING_IN ** 2 - LANE ** 2);
 /** 파렛트 한 변 (치수는 sim/load/props) */
