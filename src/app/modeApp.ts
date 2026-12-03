@@ -519,8 +519,8 @@ export class ModeApp {
     }
     // 길잡이 한 줄: 연습 시험은 단계마다, 자유 연습은 출발 전 첫 행동만 [초심자 검수 7차].
     // 알림(출발 신호·실격)이 떠 있는 동안은 숨겨 한 번에 한 줄만 [초심자 검수 7차]
-    // 시험 모드(연습·실제)는 코스 진행 말 띠를 늘 (실제 시험은 띠만, 할 일 줄 없음) [초심자 최종 2026-12-04]
-    const exam = this.mode === 'practice' || this.mode === 'exam';
+    // 연습 시험은 코스 진행 말 띠를 늘 [초심자 최종 2026-12-04]. 실제 시험은 띠도 없음 (시험장엔 힌트가 없음) [코디네이터 판정 2026-12-04]
+    const exam = this.mode === 'practice';
     if (exam || this.mode === 'free') {
       const failed = this.mode === 'practice' && this.failedRun;
       const stage = this.screen.judge.stage;

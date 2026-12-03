@@ -169,3 +169,24 @@ describe('운전 중 설정 [8차, 최종 검토 I2·M4]', () => {
     expect(scr.paused).toBe(false);
   });
 });
+
+describe('코스 진행 띠 [코디네이터 판정 2026-12-04]', () => {
+  beforeEach(() => vi.resetModules());
+  const guideAfter = async (mode: 'exam' | 'practice') => {
+    const { app } = await boot(true);
+    app.begin(mode, { skipCheck: true });
+    (document.getElementById('toast') as unknown as { hidden: boolean }).hidden = true;
+    (app as unknown as { panel(): void }).panel();
+    return document.getElementById('guide') as unknown as { hidden: boolean; innerHTML: string };
+  };
+  it('실제 시험에는 띠가 없음 (힌트 없음)', async () => {
+    const g = await guideAfter('exam');
+    expect(g.hidden).toBe(true);
+    expect(g.innerHTML).not.toContain('strip');
+  });
+  it('연습 시험에는 띠가 있음', async () => {
+    const g = await guideAfter('practice');
+    expect(g.hidden).toBe(false);
+    expect(g.innerHTML).toContain('class="strip"');
+  });
+});
