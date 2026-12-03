@@ -236,8 +236,10 @@ export class LoadSim {
       if (p && p.pen > best.pen) best = { pen: p.pen, along: { x: ax.x * p.nu + aw.x * p.nw, z: ax.z * p.nu + aw.z * p.nw } };
     };
     // 포크 날 두 개: 드럼에 가장 가까운 곳의 날 아랫면이 드럼 높이 아래일 때
+    // [강사 검토 2026-12-03] 드럼 위에 놓인 파렛트 구멍에 꽂힌 날은 아랫판이 막아 드럼에 안 닿음 (forkZ 0.28이면 날이 드럼 반지름과 겹침)
     const hw = m.forkW / 2;
-    for (const s of [1, -1]) {
+    const shielded = [this.moving, this.std].some((p) => p.state === 'rest' && p.support === 'drum' && p.forksIn());
+    if (!shielded) for (const s of [1, -1]) {
       const p = rectCircle(cu, cw, m.a, m.a + m.forkLen, s * m.forkZ - hw, s * m.forkZ + hw, d.r);
       if (p && forkBottomAt(g, m, p.qu) < DRUM_H) take(p, fwd, left);
     }

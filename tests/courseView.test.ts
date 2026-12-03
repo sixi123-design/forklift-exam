@@ -75,3 +75,10 @@ test('setDrum toppled lies on its side', () => {
   const up = new THREE.Box3().setFromObject(v.drum);
   expect(up.max.y - up.min.y).toBeGreaterThan(0.8);
 });
+
+test('std pallet has white corner marks merged into one mesh', () => {
+  // [강사 검토 2026-12-03] 표준 파렛트 네 모서리 흰 표시: 메시 하나 더 (옮길 파렛트는 없음)
+  const v = new CourseView(c, 1);
+  const meshes = (g: THREE.Object3D) => g.children.filter((o) => (o as THREE.Mesh).isMesh).length;
+  expect(meshes(v.stdPallet)).toBe(meshes(v.movingPallet) + 1);
+});

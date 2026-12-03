@@ -159,7 +159,7 @@ test('wheel rects: front fixed, rear turned by steer', () => {
   expect(Math.abs(ang(r[2]))).toBeCloseTo(0.5, 6);
 });
 
-test('loaded brake is longer', () => {
+test('brakeScale stretches braking; loaded scale is 1 [강사 검토 2026-12-03]', () => {
   const stopDist = (scale: number) => {
     const v = new Vehicle(FORKLIFT, start);
     v.parking = false;
@@ -172,6 +172,7 @@ test('loaded brake is longer', () => {
     expect(v.speed).toBe(0);
     return v.frontAxle.x - x0;
   };
-  expect(LOADED_BRAKE).toBe(0.9);
-  expect(stopDist(LOADED_BRAKE)).toBeGreaterThan(stopDist(1));
+  expect(LOADED_BRAKE).toBe(1);
+  // 연결은 살아 있음: 배율을 낮추면 제동거리가 늘어남
+  expect(stopDist(0.9)).toBeGreaterThan(stopDist(1));
 });

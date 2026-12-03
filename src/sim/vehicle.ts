@@ -66,8 +66,11 @@ export const VEHICLE_PARAMS: VehicleParams = {
   stopSpeed: 0.05,
 };
 
-/** 짐을 실었을 때 제동 배율 [가정] 강사 검수 3차 대상 */
-export const LOADED_BRAKE = 0.9;
+/**
+ * 짐을 실었을 때 제동 배율 [강사 검토 2026-12-03] 1.0: 시험 화물 30~50kg(파렛트 포함)은 차 무게의 1~2%라 제동 차이를 못 느낌.
+ * brakeScale 연결은 남겨 둠 (무거운 짐 모드가 생기면 여기만 바꿈)
+ */
+export const LOADED_BRAKE = 1.0;
 
 export class Vehicle {
   readonly p: VehicleParams;

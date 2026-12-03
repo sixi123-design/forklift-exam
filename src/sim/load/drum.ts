@@ -7,8 +7,11 @@
 import type { P } from '../course/courseGeo';
 import type { LoadEvent } from './pallet';
 
-/** [가정] 강사 검수 3차: 1cm 파고들면 약 0.6°, 3Hz로 흔들리다 1~2초에 잦아듦, 8cm 넘게 밀면 넘어짐 */
-export const DRUM_WOBBLE = { k: 0.6 /* rad/m */, freq: 3 /* Hz */, damp: 2.5 /* /s */, topplePen: 0.08 /* m */ };
+/**
+ * [가정] 3Hz로 흔들리다 1~2초에 잦아듦.
+ * [강사 검토 2026-12-03] k 1.05: 1cm 파고들면 약 0.6° (닿은 게 눈에 보이게, 3.5cm면 약 2.1°). topplePen 0.08 유지 (8cm 넘게 밀면 넘어짐)
+ */
+export const DRUM_WOBBLE = { k: 1.05 /* rad/m */, freq: 3 /* Hz */, damp: 2.5 /* /s */, topplePen: 0.08 /* m */ };
 /** 흔들림 최대 각 (rad) [가정] 이보다 크면 넘어진 것으로 봄 (topplePen에서 갈림) */
 const MAX_LEAN = 0.12;
 /** 이보다 작으면 멈춘 것 (rad) [가정] 화면에서 안 보이는 크기 */

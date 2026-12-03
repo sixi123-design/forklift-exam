@@ -153,13 +153,16 @@ test('fork deep into drum topples it and the pallet on top falls', () => {
   expect(r.sim.moving.state).toBe('fallen');
 });
 
-test('backrest hits drum when forks straddle it', () => {
+test('centered forks at drum body height touch the drum', () => {
+  // [강사 검토 2026-12-03] forkZ 0.28: 날 안쪽(0.22)이 드럼 반지름(0.29) 안이라 두 날 사이로 드럼이 못 지나감
+  expect(m.forkZ - m.forkW / 2).toBeLessThan(DRUM_R);
   const r = new Rig();
   r.alignTo(r.c.drum.c, 0);
   r.setLift(0.3);
-  // 두 날 사이로 드럼이 들어오고 백레스트가 닿음
-  r.drive(0.05 + S / 2 - DRUM_R + m.forkLen + 0.02);
+  const w = m.forkZ - m.forkW / 2;
+  r.drive(0.05 + S / 2 - Math.sqrt(DRUM_R ** 2 - w ** 2) + 0.03);
   expect(r.of('drumTouch').length).toBe(1);
+  expect(r.of('drumTopple').length).toBe(0);
 });
 
 test('loaded sets brakeScale', () => {
@@ -389,4 +392,25 @@ test('gate covers the farthest contact for this forklift', () => {
   expect(Math.hypot(m.forkLen + DRUM_R, H + DRUM_R)).toBeLessThan(GATE);
   // 실린 파렛트 옆에 나란히 닿은 표준 파렛트 중심 (가장 뒤)
   expect(Math.hypot(m.forkLen - H, S)).toBeLessThan(GATE);
+});
+
+test('forks lowered inside a pallet resting on the drum do not touch the drum', () => {
+  // [강사 검토 2026-12-03] 포크 간격 0.28이면 날(|w| 0.22~0.34)이 드럼 반지름 0.29와 겹침: 파렛트 아랫판이 사이에 있어 드럼에 안 닿음
+  const r = new Rig();
+  r.alignTo(r.c.drum.c, 0);
+  r.setLift(holeMid(DRUM_H));
+  r.drive(0.05 + m.forkLen - 0.02);
+  r.raise(0.1);
+  expect(r.sim.moving.state).toBe('forks');
+  while (r.sim.moving.state === 'forks') r.raise(-0.005);
+  expect(r.sim.moving.support).toBe('drum');
+  // 끝까지 내림 (날이 드럼 높이 아래로)
+  r.raise(-0.5);
+  expect(r.mast.geom.lowY).toBeLessThan(DRUM_H);
+  r.drive(-1.3);
+  expect(r.of('drumTouch').length).toBe(0);
+  expect(r.sim.drum.active).toBe(false);
+  expect(r.sim.drum.toppled).toBe(false);
+  expect(r.sim.moving.state).toBe('rest');
+  expect(r.of('place').length).toBe(1);
 });

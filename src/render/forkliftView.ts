@@ -49,6 +49,7 @@ const COL = {
   glass: 0x9fb4c4, // 백미러: 하늘빛 (실제로 비추는 건 마감 단계)
   gauge: 0x101214,
   needle: 0xf4f4f4,
+  mark: 0xf2c200, // 포크 삽입 표시 [강사 검토 2026-12-03]
 };
 
 /** 자유 인상: 이 높이까지는 캐리지만 오른다 */
@@ -465,8 +466,8 @@ export class ForkliftView {
     const len = m.forkLen;
     const t = m.forkT;
     for (const side of [-1, 1]) {
-      // 포크 간격·폭은 사양(m.forkZ·m.forkW): 바깥 날 forkZ + forkW/2가 마스트 레일(0.415)보다 살짝 밖 → 운전석에서 레일 옆으로 포크 끝이 보임.
-      // 파렛트 구멍(sim/load/props HOLE_IN~HOLE_OUT) 안에 들어감 (holeSlack)
+      // 포크 간격·폭은 사양(m.forkZ·m.forkW) [강사 검토 2026-12-03] 0.28: 마스트 레일 안쪽, 레일 사이로 보임.
+      // 파렛트 구멍(sim/load/props HOLE_IN~HOLE_OUT) 안에 들어감 (holeSlack ±11cm)
       const z = side * m.forkZ;
       const prof: [number, number][] = [
         [a - t, 0],
@@ -479,13 +480,16 @@ export class ForkliftView {
       ];
       fk.add(COL.black, C(extrudeXY(prof, m.forkW, z, 0.004, 1)));
       // 닳은 윗면 (보통 화질 이상)
-      if (this.quality > 0) fk.add(COL.steel, C(boxG(len - 0.2, 0.003, 0.1, a + (len - 0.2) / 2 + 0.02, t + 0.0055, z)));
+      // (삽입 표시 5cm 뒤부터: 표시를 덮지 않게 [강사 검토 2026-12-03])
+      if (this.quality > 0) fk.add(COL.steel, C(boxG(len - 0.23, 0.003, 0.1, a + (len - 0.23) / 2 + 0.05, t + 0.0055, z)));
       // 걸쇠
       fk.add(COL.black, C(bevelBox(0.03, 0.05, 0.1, a - t - 0.015, 0.53, z, 0.006, 1)));
+      // [강사 검토 2026-12-03] 삽입 표시: 날 뿌리(u = a부터 5cm) 윗면·옆면을 감싼 노란 띠. 끝까지 꽂으면 파렛트에 가려 안 보임 (화질과 무관)
+      fk.add(COL.mark, C(boxG(0.05, t + 0.004, m.forkW + 0.004, a + 0.025, t / 2, z)));
     }
     // 포크 메시는 캐리지에 직접. forks 그룹에는 날 부분만 덮는 보이지 않는 상자 (판정 기준: 안쪽 면 a ~ 끝, 시뮬 forkGeom과 같은 범위)
     fk.build(this.carriage);
-    const bladeBox = new THREE.Mesh(C(boxG(len, t, 0.78, a + len / 2, t / 2, 0)), new THREE.MeshBasicMaterial());
+    const bladeBox = new THREE.Mesh(C(boxG(len, t, 2 * (m.forkZ + m.forkW / 2), a + len / 2, t / 2, 0)), new THREE.MeshBasicMaterial());
     bladeBox.visible = false;
     this.forks.add(bladeBox);
     // 포크 끝 가운데: 캐리지를 따라 오르내리고 기운다

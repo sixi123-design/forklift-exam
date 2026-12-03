@@ -5,18 +5,24 @@
  */
 import * as THREE from 'three';
 import { DRUM_H, PALLET_DIM, PALLET_H } from '../sim/load/props';
-import { Bag, bevelBox, cylY } from './geo';
+import { Bag, bevelBox, boxG, cylY } from './geo';
 
 const WOOD = 0xc9a070;
 const WOOD_DARK = 0x9c7346;
 const DRUM = 0x2f5fa8;
 const DRUM_RIB = 0x274f8c;
 const CARGO = 0xb8875a;
+/** 표준 파렛트 모서리 흰 표시 [강사 검토 2026-12-03] 하차 때 덮었나 보는 기준 */
+const MARK = 0xf4f4f4;
+/** 모서리 표시 ㄱ자 한 변 길이·폭 (m) [가정] */
+const MARK_L = 0.15;
+const MARK_W = 0.04;
 
 // 치수는 판정과 같은 곳(sim/load/props)에서
 export { DRUM_H, PALLET_DIM, PALLET_H };
 
-export function makePallet(seg = 1): THREE.Group {
+/** marks = 네 모서리 윗면에 흰 ㄱ자 표시 (표준 파렛트). 같은 색 하나로 묶여 메시 하나 */
+export function makePallet(seg = 1, marks = false): THREE.Group {
   const g = new THREE.Group();
   const b = new Bag();
   const S = PALLET_DIM.size;
@@ -29,6 +35,16 @@ export function makePallet(seg = 1): THREE.Group {
     b.add(WOOD, bevelBox(0.13, deck, S, x, bottom + gap + deck / 2, 0, 0.004, seg));
   }
   for (const x of [-S / 2 + 0.07, 0, S / 2 - 0.07]) b.add(WOOD, bevelBox(0.14, bottom, S, x, bottom / 2, 0, 0.004, seg));
+  if (marks) {
+    const y = bottom + gap + deck + 0.0015;
+    for (const sx of [-1, 1])
+      for (const sz of [-1, 1]) {
+        const cx = sx * (S / 2 - MARK_W / 2);
+        const cz = sz * (S / 2 - MARK_W / 2);
+        b.add(MARK, boxG(MARK_L, 0.003, MARK_W, sx * (S / 2 - MARK_L / 2), y, cz));
+        b.add(MARK, boxG(MARK_W, 0.003, MARK_L - MARK_W, cx, y, sz * (S / 2 - MARK_W - (MARK_L - MARK_W) / 2)));
+      }
+  }
   b.build(g);
   return g;
 }

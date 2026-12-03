@@ -44,7 +44,7 @@ export class CourseView {
     this.cargo = makeCargo();
     this.cargo.position.set(0, PALLET_H, 0);
     this.movingPallet.add(this.cargo);
-    this.stdPallet = makePallet(quality === 0 ? 1 : 2);
+    this.stdPallet = makePallet(quality === 0 ? 1 : 2, true);
     this.stdPallet.position.set(c.stdPallet.c.x, 0, c.stdPallet.c.z);
     // 표준 파렛트: 구멍이 스텁 쪽(+z)을 봄 → 로컬 −x를 +z로
     this.stdPallet.rotation.y = -c.stdPallet.heading;

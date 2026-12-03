@@ -107,3 +107,25 @@ test('pulled lever leans toward the driver (−x)', () => {
   };
   expect(top(1)).toBeLessThan(top(0) - 0.01);
 });
+
+test('fork spacing follows spec; one yellow insertion-mark mesh at the blade roots', () => {
+  // [강사 검토 2026-12-03] forkZ 0.28: 3D 포크도 같은 값
+  const v = new ForkliftView(FORKLIFT, 0);
+  v.setPose(P0);
+  const b = boundsOf([v.forks]);
+  expect(b.max.z - b.min.z).toBeCloseTo(2 * (FORKLIFT.forkZ + FORKLIFT.forkW / 2), 3);
+  const marks: THREE.Mesh[] = [];
+  v.root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (mesh.isMesh && mesh.geometry) {
+      mesh.geometry.computeBoundingBox();
+      const bb = mesh.geometry.boundingBox!;
+      // 표시 메시: 길이 5cm, 두 날 바깥 폭
+      if (Math.abs(bb.max.x - bb.min.x - 0.05) < 1e-6 && Math.abs(bb.max.z - bb.min.z - (2 * FORKLIFT.forkZ + FORKLIFT.forkW + 0.004)) < 1e-6) marks.push(mesh);
+    }
+  });
+  expect(marks).toHaveLength(1);
+  marks[0].updateWorldMatrix(true, false);
+  const mb = new THREE.Box3().setFromObject(marks[0]);
+  expect(mb.min.x).toBeCloseTo(FORKLIFT.a, 2);
+});

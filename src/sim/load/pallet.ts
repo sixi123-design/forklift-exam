@@ -52,7 +52,7 @@ const MAX_YAW = 10 * deg;
 /** 닿음 여유 (m) */
 export const TOUCH = 0.005;
 const S = PALLET_DIM.size;
-/** 실은 파렛트 미끄러짐: 나무-강철 마찰 [가정] */
+/** 실은 파렛트 미끄러짐: 나무-강철 마찰 [가정] [강사 검토 2026-12-03] 0.35 유지 (전경 급제동이면 빠지고, 수평은 조금, 후경은 안 밀림) */
 export const SLIDE = { mu: 0.35, g: 9.81 };
 /** 구멍 바닥·천장 (파렛트 바닥면 기준) */
 const FLOOR = PALLET_DIM.bottom;
@@ -211,6 +211,11 @@ export class Pallet {
     this.shove(Math.cos(this.fork.heading), Math.sin(this.fork.heading), d);
     if (this.gap + S / 2 > this.fork.m.forkLen) return [this.drop()];
     return [];
+  }
+
+  /** 포크가 구멍에 들어와 있음 (LoadSim이 드럼 접촉에서 읽음) */
+  forksIn(): boolean {
+    return this.inserted;
   }
 
   /** 바깥(LoadSim)이 떨어뜨림: 드럼에서 밀려남·드럼이 넘어짐. 이미 떨어졌으면 없음 */
