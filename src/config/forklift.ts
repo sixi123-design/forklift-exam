@@ -62,6 +62,6 @@ export const FORKLIFT: ForkliftSpec = {
   eye: { back: 0.85, up: 1.9 },
   // 카운터웨이트 바깥 모서리 회전반경 약 2.29m (카탈로그 2.23~2.27m) [강사 검토 2026-12-02: 75~80°]
   maxSteer: 80 * deg,
-  // [가정] 끝↔끝 4바퀴. 강사 확인
+  // [영상] 끝→일자 2바퀴 = 끝↔끝 4바퀴 (학원 5편, docs/실기공식.md 2차 조사)
   lockTurns: 4,
 };
