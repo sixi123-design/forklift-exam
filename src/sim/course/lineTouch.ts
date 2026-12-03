@@ -25,15 +25,67 @@ const boxOf = (q: P[]): Box => {
 };
 const boxesHit = (a: Box, b: Box) => a.x0 <= b.x1 && b.x0 <= a.x1 && a.z0 <= b.z1 && b.z0 <= a.z1;
 
-/** 라인 조각 바운딩 박스 (코스마다 한 번) */
-const cache = new WeakMap<Course, Box[]>();
-function lineBoxes(c: Course) {
-  let b = cache.get(c);
-  if (!b) {
-    b = c.lines.map((l) => boxOf(l.quad));
-    cache.set(c, b);
+/** 격자 한 칸 (m) [가정: 바퀴 접지면(약 0.25×0.6m)보다 크고 링 조각 몇 개만 들어가는 크기] */
+const CELL = 1;
+/** 라인 조각 바운딩 박스 + 격자 색인 (코스마다 한 번). 링이 조각 수백 개라 바퀴마다 전부 훑지 않게 [8단계 성능] */
+interface LineIndex {
+  boxes: Box[];
+  x0: number;
+  z0: number;
+  nx: number;
+  nz: number;
+  /** 칸마다 그 칸에 걸친 조각 번호 (오름차순) */
+  cells: number[][];
+  /** 이번 질의에 이미 본 조각 표시 */
+  seen: Uint32Array;
+  stamp: number;
+  cand: number[];
+}
+const cache = new WeakMap<Course, LineIndex>();
+function lineIndex(c: Course): LineIndex {
+  let ix = cache.get(c);
+  if (ix) return ix;
+  const boxes = c.lines.map((l) => boxOf(l.quad));
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+  for (const b of boxes) {
+    x0 = Math.min(x0, b.x0);
+    z0 = Math.min(z0, b.z0);
+    x1 = Math.max(x1, b.x1);
+    z1 = Math.max(z1, b.z1);
   }
-  return b;
+  if (!boxes.length) x0 = z0 = x1 = z1 = 0;
+  const nx = Math.max(1, Math.ceil((x1 - x0) / CELL) + 1);
+  const nz = Math.max(1, Math.ceil((z1 - z0) / CELL) + 1);
+  const cells: number[][] = Array.from({ length: nx * nz }, () => []);
+  boxes.forEach((b, i) => {
+    for (let gx = Math.floor((b.x0 - x0) / CELL); gx <= Math.floor((b.x1 - x0) / CELL); gx++)
+      for (let gz = Math.floor((b.z0 - z0) / CELL); gz <= Math.floor((b.z1 - z0) / CELL); gz++) cells[gz * nx + gx].push(i);
+  });
+  ix = { boxes, x0, z0, nx, nz, cells, seen: new Uint32Array(boxes.length), stamp: 0, cand: [] };
+  cache.set(c, ix);
+  return ix;
+}
+/** 상자에 걸칠 수 있는 조각 번호 (오름차순: 예전처럼 앞 조각부터 보게) */
+function candidates(ix: LineIndex, rb: Box): number[] {
+  const out = ix.cand;
+  out.length = 0;
+  if (++ix.stamp === 0xffffffff) {
+    ix.seen.fill(0);
+    ix.stamp = 1;
+  }
+  const gx0 = Math.max(0, Math.floor((rb.x0 - ix.x0) / CELL));
+  const gx1 = Math.min(ix.nx - 1, Math.floor((rb.x1 - ix.x0) / CELL));
+  const gz0 = Math.max(0, Math.floor((rb.z0 - ix.z0) / CELL));
+  const gz1 = Math.min(ix.nz - 1, Math.floor((rb.z1 - ix.z0) / CELL));
+  for (let gz = gz0; gz <= gz1; gz++)
+    for (let gx = gx0; gx <= gx1; gx++)
+      for (const i of ix.cells[gz * ix.nx + gx])
+        if (ix.seen[i] !== ix.stamp) {
+          ix.seen[i] = ix.stamp;
+          out.push(i);
+        }
+  if (out.length > 1) out.sort((a, b) => a - b);
+  return out;
 }
 
 /** 볼록 다각형 겹침 (분리축) */
@@ -63,10 +115,11 @@ export function polysOverlap(a: P[], b: P[]): boolean {
 
 /** 지금 자세에서 닿은 라인 */
 export function touchedLines(c: Course, rects: P[][], out = new Set<LineId>()): Set<LineId> {
-  const boxes = lineBoxes(c);
+  const ix = lineIndex(c);
+  const boxes = ix.boxes;
   for (const r of rects) {
     const rb = boxOf(r);
-    for (let i = 0; i < c.lines.length; i++) {
+    for (const i of candidates(ix, rb)) {
       const l = c.lines[i];
       if (out.has(l.id) || !boxesHit(rb, boxes[i])) continue;
       if (polysOverlap(r, l.quad)) out.add(l.id);

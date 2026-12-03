@@ -64,3 +64,25 @@ test('driving straight up the middle of the vertical channel touches nothing', (
   hit.delete('backLine');
   expect([...hit]).toEqual([]);
 });
+
+test('격자 색인 = 전부 훑기: 무작위 자세 3000개에서 같은 라인, 같은 순서 [8단계 성능]', () => {
+  // 옛 방식: 바퀴마다 라인 조각 전부를 앞에서부터
+  const brute = (rects: P[][]) => {
+    const out = new Set<string>();
+    for (const r of rects) for (const l of c.lines) if (!out.has(l.id) && polysOverlap(r, l.quad)) out.add(l.id);
+    return [...out];
+  };
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  let hits = 0;
+  for (let i = 0; i < 3000; i++) {
+    const x = (rnd() * 2 - 1) * 11 * D;
+    const z = (rnd() * 2 - 1) * 12.5 * D;
+    const rects = rectsOf(x, z, rnd() * Math.PI * 2);
+    const want = brute(rects);
+    expect([...touchedLines(c, rects)]).toEqual(want);
+    if (want.length) hits++;
+  }
+  // 라인에 닿는 자세도 충분히 섞였는지
+  expect(hits).toBeGreaterThan(300);
+});
