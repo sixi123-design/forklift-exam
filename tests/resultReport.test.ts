@@ -12,11 +12,11 @@ beforeEach(() => installFakeStorage());
 const base: JudgeResult = { pass: true, finished: true, score: 100, load: 45, unload: 55, taskTime: 200, fail: null, fixes: [] };
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ');
 
-test('pass: stamp, score sheet, no fail line, nothing to fix', () => {
-  const r = makeReport(base, true, null);
+test('pass: stamp, both parts clean in words, no fail line, nothing to fix', () => {
+  const r = makeReport(base, true, null, 'done');
   expect(r.stamp).toBe('합격');
   expect(r.dqLine).toBeNull();
-  expect(r.sheet!.total).toBe(100);
+  expect(r.parts).toEqual({ load: '깔끔', unload: '깔끔' });
   expect(r.time).toBe('시간 안');
   expect(r.main).toBeNull();
 });
@@ -29,7 +29,8 @@ test('fail: one fail line, the main fix is the fail with a lesson, fixes go to o
   expect(r.main!.lesson).toBe('rev');
   expect(r.main!.what).toContain('링 바깥 선');
   expect(r.others).toHaveLength(1);
-  expect(r.sheet!.dq).toBe(true);
+  // 실격은 하차 몫 (후진 코스), 상차 몫은 고칠 점 (W-HEIGHT)
+  expect(r.parts).toEqual({ load: '고칠 점 있음', unload: '실격' });
   const h = text(resultHtml(r));
   expect(h).toContain('불합격');
   expect(h).not.toMatch(/(^|[^불])합격/);
@@ -37,16 +38,33 @@ test('fail: one fail line, the main fix is the fail with a lesson, fixes go to o
 
 test('no fail: the first fix is the main one', () => {
   const res: JudgeResult = { ...base, score: 95, load: 40, fixes: [{ code: 'W-INSERT', title: '포크를 끝까지 꽂기', group: 'load' }] };
-  const r = makeReport(res, true, null);
+  const r = makeReport(res, true, null, 'done');
+  expect(r.parts).toEqual({ load: '고칠 점 있음', unload: '깔끔' });
   expect(r.main!.name).toBe('포크를 끝까지 꽂기');
   expect(r.main!.lesson).toBe('load');
   expect(r.others).toEqual([]);
 });
 
+test('exam fail early: the part not reached reads 안 함, not a number or a dash', () => {
+  const res: JudgeResult = { ...base, pass: false, finished: false, score: 0, fail: { code: 'D-LINE', clause: 7, title: '라인 터치', detail: '링 바깥 선' }, fixes: [] };
+  const r = makeReport(res, true, 'courseFwd', 'courseFwd');
+  expect(r.parts).toEqual({ load: '실격', unload: '안 함' });
+});
+
+test('free practice with a fail: no stamp, no parts, the fail is worded as what the exam would do', () => {
+  const res: JudgeResult = { ...base, pass: false, score: 0, fail: { code: 'D-LINE', clause: 7, title: '라인 터치', detail: '링 바깥 선' } };
+  const r = makeReport(res, false, 'courseFwd', 'done');
+  expect(r.stamp).toBeNull();
+  expect(r.dqLine).toBe('시험이면 실격 · 라인 터치');
+  const h = text(resultHtml(r));
+  expect(h).not.toMatch(/합격|채점하지 않아요/);
+  expect(h).toContain('점수를 매기지 않아요');
+});
+
 test('free practice: no stamp, no score sheet', () => {
   const r = makeReport({ ...base, pass: false, finished: false, score: 0, taskTime: null }, false, null);
   expect(r.stamp).toBeNull();
-  expect(r.sheet).toBeNull();
+  expect(r.parts).toBeNull();
   expect(r.time).toBeNull();
   expect(text(resultHtml(r))).not.toMatch(/합격/);
   // 중간에 그만둔 판: '고칠 것 없음'이라 하지 않음
@@ -68,12 +86,25 @@ test('every fail and fix code has a fact, an existing lesson, and no digits in t
   }
 });
 
-test('result words: only the score sheet carries numbers', () => {
+test('result words: no numbers except the one points guide line, no total line', () => {
   const res: JudgeResult = { ...base, pass: false, score: 0, fail: { code: 'D-TIME', clause: 2, title: '제한 시간 넘음', detail: '4분' }, taskTime: 250, fixes: [{ code: 'W-PUSH', title: '꽂을 때 파렛트를 많이 밂', group: 'load' }] };
-  const h = resultHtml(makeReport(res, true, 'courseRev'));
-  const noSheet = text(h.replace(/<table[\s\S]*<\/table>/, ''));
-  expect(noSheet).not.toMatch(/\d/);
+  const h = resultHtml(makeReport(res, true, 'courseRev', 'courseRev'));
+  expect(h).toContain('배점: 상차 45 · 하차 55');
+  const noGuide = text(h.replace(/<p class="rr-note rr-guide">[^<]*<\/p>/, ''));
+  expect(noGuide).not.toMatch(/\d/);
+  expect(noGuide).not.toContain('합계');
   expect(h).toContain('시간 초과');
+  // 통과한 판도 점수 없이
+  expect(text(resultHtml(makeReport(base, true, null, 'done')))).not.toMatch(/100/);
+});
+
+test('practice quit midway: no time, not recorded as a fail in the recent log', async () => {
+  const r = makeReport({ ...base, pass: false, finished: false, score: 0, taskTime: 80 }, true, null, 'courseFwd');
+  expect(r.abandoned).toBe(true);
+  expect(r.time).toBeNull();
+  recordResult(r, 'practice');
+  const { recentLine } = await import('../src/core/recentLog');
+  expect(recentLine('course')).toBeNull();
 });
 
 test('records: runs always, recent only for exam modes', async () => {

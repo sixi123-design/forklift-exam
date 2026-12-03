@@ -443,7 +443,8 @@ export class Autopilot {
     const bz = -Math.sqrt(COURSE_D.RING_IN ** 2 - COURSE_D.LANE ** 2) * D;
     if (!plan.skipBackLine) {
       this.creep('후진선까지 후진', -1, 0.9, () => bz + this.rig.mast.geom.tipX - this.rig.v.frontAxle.z);
-      // 6. 후진선 터치: 앞으로 숙여 포크 끝을 내려 대고 2초
+      // 6. 후진선 터치: 중립 → 앞으로 숙여 포크 끝을 내려 대고 2초 [강사 검토 2026-12-04: 정지 → 중립 → 틸트 앞 → 내림]
+      this.gear('N');
       this.fork('앞으로 숙이기', null, -3 * deg);
       this.fork('후진선 터치', 'ground', null, 2);
       this.fork('포크 들기', holeOnStd, 0);
@@ -505,6 +506,10 @@ export class Autopilot {
     this.creep('원위치로', -1, plan.vmax, () => this.rig.v.frontAxle.x - home.x);
     this.fork('포크 수평으로 내려놓기', 'ground', 0, 1);
     this.gear('N');
+    this.add('주차브레이크 걸기', () => {
+      this.rig.v.parking = true;
+      return true;
+    });
     this.mark('end');
   }
 }

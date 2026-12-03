@@ -37,7 +37,7 @@ function lessonOf(stage: Stage | null): string {
 }
 const isRev = (s: Stage | null) => lessonOf(s) === 'rev';
 
-const TURN_FWD = '도는 쪽 선에 어깨 하나만큼 붙여 가다가, 흙받이가 라인 끝에 오면 멈춰서 핸들을 끝까지 감아요';
+const TURN_FWD = '도는 쪽 선에 어깨 하나만큼 붙여 가다가, 흙받이(앞바퀴 위 덮개)가 라인 끝에 오면 멈춰서 핸들을 끝까지 감고, 일자가 되면 풀어요';
 const TURN_REV = '후진은 도는 반대쪽 선에 붙이고, 앞바퀴 가운데가 라인 끝에 오면 멈춰서 감아요';
 
 /** 실격 (첫 실격 하나). detail = 판정 상세 (어느 선 등), stage = 그때 단계 */
@@ -45,7 +45,7 @@ export function failTip(code: string, detail: string, stage: Stage | null): FixT
   const l = lessonOf(stage);
   switch (code) {
     case 'D-TIME':
-      return { what: '제한 시간을 넘었어요', tip: '직선에서만 가속하고, 턴과 상하차는 서서 천천히', lesson: 'fwd' };
+      return { what: '제한 시간을 넘었어요', tip: '직선에서는 가속 페달을 밟아요', lesson: 'fwd'  /* [강사 검토 2026-12-04] */ };
     case 'D-START':
       return { what: '신호 뒤 출발이 늦었어요', tip: '신호가 나면 바로 주차브레이크를 풀고 포크를 들어 출발해요', lesson: 'straight' };
     case 'D-FORKDRAG':
@@ -56,7 +56,8 @@ export function failTip(code: string, detail: string, stage: Stage | null): FixT
       if (stage === 'courseRev') return { what: `바퀴가 ${detail}에 닿았어요`, tip: TURN_REV, lesson: 'rev' };
       return { what: `바퀴가 ${detail}에 닿았어요`, tip: null, lesson: l };
     case 'D-COURSE':
-      if (detail.includes('후진선')) return { what: '후진선을 터치하지 않고 다시 들었어요', tip: '하차한 뒤 후진선에 포크 끝을 대고 나서 다시 꽂아요', lesson: 'unload' };
+      // [초심자 검수 2026-12-04] '후진선 터치'만으로는 모름: 어느 선에 무엇을 대는지
+      if (detail.includes('후진선')) return { what: '하차 뒤 후진선(뒤쪽 가로선)에 포크 끝을 대지 않았어요', tip: '내려놓고 물러나 포크 끝을 후진선에 댄 뒤 다시 꽂아요', lesson: 'unload' };
       if (detail.includes('드럼통')) return { what: '드럼통 위에 내려놓지 않고 도착했어요', tip: '출발 구역에 들어오면 드럼통 위에 파렛트를 내려놓고 주차해요', lesson: 'rev' };
       if (detail.includes('표준 파렛트')) return { what: '표준 파렛트를 들었어요', tip: '포크는 위 파렛트 구멍에만 꽂아요', lesson: 'unload' };
       return {
@@ -70,7 +71,7 @@ export function failTip(code: string, detail: string, stage: Stage | null): FixT
     case 'D-DRUMTOUCH': {
       const what = code === 'D-DRUMFALL' ? '드럼통이 넘어졌어요' : '드럼통에 닿았어요';
       return isRev(stage)
-        ? { what, tip: '드럼통보다 높게 들고 다가가, 위에서 천천히 내려요', lesson: 'rev' }
+        ? { what, tip: '드럼통보다 높게 들고 다가가, 멈춘 뒤에 천천히 내려요', lesson: 'rev' } // [강사 검토 2026-12-04]
         : { what, tip: '서서 구멍 높이를 먼저 맞추고, 핸들은 그대로 곧게 꽂아요', lesson: 'load' };
     }
     case 'D-NOLOAD':
@@ -86,7 +87,7 @@ export function failTip(code: string, detail: string, stage: Stage | null): FixT
     case 'D-OFFSET':
       return { what: '하차 자리가 어긋났어요', tip: '흰 표시가 덮이는지 보고, 아래 파렛트가 보이면 조금 더 가서 내려요', lesson: 'unload' };
     case 'D-SHIFT':
-      return { what: '내려놓은 파렛트가 밀려 어긋났어요', tip: '파렛트는 서고 포크만 내려가는 순간 후진해 빼요', lesson: 'unload' };
+      return { what: '내려놓은 파렛트가 밀려 어긋났어요', tip: '파렛트가 다 내려앉고 포크만 내려가는 걸 본 뒤 후진해 빼요' /* [강사 검토 2026-12-04] */, lesson: 'unload' };
     case 'D-STDPUSH':
       return { what: '표준 파렛트를 밀었어요', tip: '틸트를 먼저 수평으로, 표준 파렛트보다 높게 들고 다가가요', lesson: 'unload' };
     case 'D-SHORT':

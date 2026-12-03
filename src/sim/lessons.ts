@@ -38,6 +38,8 @@ const STILL = 0.03;
 const holeLift = (base: number) => base + PALLET_DIM.bottom + (PALLET_DIM.gap - m.forkT) / 2;
 const HOLE_DRUM = holeLift(DRUM_H);
 const HOLE_STD = holeLift(PALLET_H);
+/** 구멍 가운데에서 이만큼 안이면 맞춤 (m) [강사 검토 2026-12-04: ±3cm쯤] */
+const HOLE_BAND = 0.03;
 
 const pull = (s: S) => (s.flip ? '밀어' : '당겨');
 const push = (s: S) => (s.flip ? '당겨' : '밀어');
@@ -50,6 +52,10 @@ const t = (x: string) => () => x;
 /** 코스 위: 포크를 높이 들고 가면 (주행 높이) */
 const heightCoach = (s: S): string | null => (Math.abs(s.v.speed) > 0.1 && heel(s) > BAND_HI + 0.05 ? '포크가 높아요 → 정강이 높이쯤으로 내려요' : null);
 const routeMax = (s: S) => s.judge.route?.max ?? 0;
+/** 핸들을 감았다고 볼 조향 (최대의 절반) [가정] */
+const WOUND = m.maxSteer * 0.5;
+/** 핸들을 풀었다고 볼 조향 [가정] */
+const STRAIGHT = 6 * deg;
 
 // ---------- 1. 레버 익히기 (판정 끔, 서서) ----------
 const levers: Lesson<S> = {
@@ -72,7 +78,7 @@ const levers: Lesson<S> = {
       auto: (s) => (s.mast.input.lift = heel(s) > 0.27 ? -0.6 : 0),
     },
     {
-      text: (s) => `틸트 레버를 ${pull(s)} 마스트를 뒤로 기울여요`,
+      text: (s) => `틸트(기울기) 레버를 ${pull(s)} 마스트를 뒤로 기울여요`,
       labels: ['틸트'],
       done: (s) => s.mast.tilt >= 3 * deg,
       auto: (s) => (s.mast.input.tilt = 1),
@@ -97,13 +103,14 @@ const levers: Lesson<S> = {
       auto: (s) => (s.mast.input.lift = -1),
     },
     {
-      text: t('기어는 서 있을 때만 바뀌어요. R을 눌러 후진에 넣어요'),
+      // [강사 검토 2026-12-04] 실제 레버는 달리는 중에도 들어가요: 시뮬이 막아 주는 걸 사실처럼 말하지 않음
+      text: t('기어는 꼭 멈춘 뒤에 바꿔요. R(후진)을 눌러 넣고 들어갔는지 봐요'),
       labels: ['R'],
       done: (s) => s.v.gear === 'R',
       auto: (s) => void s.v.setGear('R'),
     },
     {
-      text: t('N을 눌러 중립으로 돌려놓아요'),
+      text: t('N(중립)을 눌러 돌려놓아요'),
       labels: ['N'],
       done: (s) => s.v.gear === 'N',
       auto: (s) => void s.v.setGear('N'),
@@ -121,18 +128,26 @@ const straight: Lesson<S> = {
   sub: '출발 순서대로 나가서 서고, 뒤로 물러나요',
   demoUntil: 'end',
   demoPlan: { backOff: true },
+  // [강사 검토 2026-12-04] 출발 순서 = 실기공식 2차 (신호 → 브레이크 밟고 주차브레이크 풀기 → 리프트 → 틸트 수평 → 뒷바퀴 확인 → 전진)
   steps: [
+    {
+      text: t('브레이크를 밟은 채 주차브레이크를 풀어요'),
+      labels: ['브레이크', '주차'],
+      done: (s) => !s.v.parking,
+    },
     {
       text: t('포크를 정강이 높이쯤 들고 수평으로 맞춰요'),
       labels: ['리프트', '틸트'],
       done: (s, mem, dt) => hold(mem, inBand(s) && Math.abs(s.mast.tilt) <= 2 * deg, dt, 0.3),
     },
     {
-      text: t('브레이크를 밟은 채 주차브레이크를 풀어요'),
-      labels: ['브레이크', '주차'],
-      done: (s) => !s.v.parking,
+      // [강사 검토 2026-12-04] 출발 전과 직진 전: 핸들 손잡이 자리는 믿지 않고 뒷바퀴를 봄
+      text: t('몸을 내밀어 뒷바퀴가 일자인지 봐요'),
+      labels: ['몸 내밀기'],
+      done: (s) => s.lean,
+      auto: (s) => (s.lean = true),
     },
-    { text: t('기어를 F에 넣어요'), labels: ['F'], done: (s) => s.v.gear === 'F' },
+    { text: t('기어를 F(전진)에 넣어요'), labels: ['F'], done: (s) => s.v.gear === 'F' },
     {
       text: t('핸들은 그대로, 브레이크를 살살 떼며 곧게 출발선을 넘어요'),
       labels: ['브레이크', '가속'],
@@ -164,10 +179,11 @@ const load: Lesson<S> = {
   demoUntil: 'fwdStart',
   steps: [
     {
-      text: t('멈춘 채 포크를 구멍 가운데보다 살짝 위로, 수평으로 맞춰요'),
+      // [강사 검토 2026-12-04] 학원 다수는 '구멍 가운데'. 판정 폭은 가운데 ±3cm (위아래 판에 안 닿는 만큼)
+      text: t('멈춘 채 포크를 위에서 천천히 내려 구멍 가운데에 맞춰요. 틸트는 수평'),
       labels: ['리프트', '틸트'],
-      done: (s, mem, dt) => hold(mem, s.mast.lift >= HOLE_DRUM - 0.015 && s.mast.lift <= HOLE_DRUM + 0.04 && level(s), dt, 0.3),
-      coach: (s) => (s.mast.lift > HOLE_DRUM + 0.06 ? '높아요 → 조금 내려요' : null),
+      done: (s, mem, dt) => hold(mem, Math.abs(s.mast.lift - HOLE_DRUM) <= HOLE_BAND && level(s), dt, 0.3),
+      coach: (s) => (s.mast.lift > HOLE_DRUM + HOLE_BAND + 0.03 ? '높아요 → 조금 내려요' : null),
     },
     {
       text: t('몸 내밀기로 왼쪽 포크와 파렛트 왼쪽 면을 맞춰요'),
@@ -216,7 +232,7 @@ const unload: Lesson<S> = {
       done: (s, mem, dt) => hold(mem, level(s) && still(s), dt, 0.2),
     },
     {
-      text: t('포크를 들어 실은 파렛트를 표준 파렛트보다 높게'),
+      text: t('포크를 들어 실은 파렛트를 표준 파렛트보다 높게 올려요'),
       labels: ['리프트'],
       done: (s) => s.load.moving.pose.y >= PALLET_H + 0.05,
     },
@@ -240,14 +256,16 @@ const unload: Lesson<S> = {
       done: (s) => s.judge.stage === 'backLine',
     },
     {
-      text: t('포크 끝이 후진선 가운데에 오면 멈춰요'),
+      text: t('포크 끝이 후진선(뒤쪽 가로선) 가운데에 오면 멈춰요'),
       labels: ['브레이크'],
       done: (s, mem, dt) => hold(mem, still(s) && Math.abs(tipZ(s) - backZ(s)) <= 0.35, dt, 0.3),
     },
     {
-      text: t('틸트를 앞으로 숙이고 포크를 내려 끝을 선에 대요'),
-      labels: ['틸트', '리프트'],
+      // [강사 검토 2026-12-04] 정지 → 중립 → 틸트 앞 → 내림 (R에 둔 채 레버를 만지다 차가 밀리는 사고)
+      text: t('기어 N, 틸트를 앞으로 숙이고 포크를 내려 끝을 선에 대요'),
+      labels: ['N', '틸트', '리프트'],
       done: (s) => s.judge.backTouched,
+      coach: (s) => (s.v.gear === 'R' && still(s) ? '기어를 먼저 N에 넣어요' : null),
     },
     {
       text: t('포크를 들어 파렛트 구멍 높이로, 틸트는 수평으로'),
@@ -272,14 +290,27 @@ const fwd: Lesson<S> = {
       done: (s) => routeMax(s) >= 2,
       coach: heightCoach,
     },
+    // [강사 검토 2026-12-04] 붙이기는 턴 전에 → 기준점에서 감기 → 일자가 되면 풀기
     {
-      text: t('가운데에서 오른쪽으로. 흙받이가 라인 끝에 오면 멈춰서 핸들을 끝까지 감아요'),
+      text: t('오른쪽 선에 어깨 하나만큼 붙여 가운데까지 가요'),
       labels: ['핸들'],
-      done: (s) => routeMax(s) >= 4,
+      done: (s) => routeMax(s) >= 3,
       coach: heightCoach,
     },
     {
-      text: t('링을 따라 위쪽 통로까지. 도는 쪽 선에 어깨 하나만큼 붙여요'),
+      text: t('흙받이(앞바퀴 위 덮개)가 라인 끝에 오면 멈춰서 핸들을 끝까지 감아요'),
+      labels: ['핸들'],
+      done: (s) => routeMax(s) >= 3 && Math.abs(s.v.steer) >= WOUND,
+      coach: heightCoach,
+    },
+    {
+      text: t('차가 일자가 되면 바로 핸들을 풀어요'),
+      labels: ['핸들'],
+      done: (s, mem, dt) => hold(mem, routeMax(s) >= 4 && Math.abs(s.v.steer) <= STRAIGHT, dt, 0.2),
+      coach: heightCoach,
+    },
+    {
+      text: t('링을 따라 위쪽 통로까지 가요. 턴마다 같은 요령이에요'),
       labels: ['핸들'],
       done: (s) => routeMax(s) >= 7,
       coach: heightCoach,
@@ -308,12 +339,15 @@ const rev: Lesson<S> = {
       coach: heightCoach,
     },
     {
-      text: t('앞바퀴 가운데가 라인 끝에 오면 멈춰서 감아요. 도는 반대쪽 선에 붙여요'),
+      // [강사 검토 2026-12-04] 붙이기를 먼저 (fixTips TURN_REV와 같은 순서)
+      text: t('도는 반대쪽 선에 붙여 가다가, 앞바퀴 가운데가 라인 끝에 오면 감아요'),
       labels: ['핸들'],
       done: (s) => routeMax(s) >= 5,
       coach: heightCoach,
     },
     { text: t('링을 따라 아래쪽 통로까지 후진해요'), labels: ['핸들'], done: (s) => routeMax(s) >= 7, coach: heightCoach },
+    // [강사 검토 2026-12-04] 실기공식 2차 "마지막은 백레스트"
+    { text: t('마지막 턴은 백레스트가 라인 끝에 오면 감아요'), labels: ['핸들'], done: (s) => !!s.judge.route?.done, coach: heightCoach },
     {
       text: t('출발 구역에 곧게 들어가 멈춰요. 기어를 먼저 F, 핸들은 그다음'),
       labels: ['F', '핸들'],
@@ -325,7 +359,8 @@ const rev: Lesson<S> = {
       done: (s) => s.load.moving.pose.y > DRUM_H + 0.02 && level(s),
     },
     {
-      text: t('천천히 가서 드럼통 위에 내려놓아요'),
+      // [강사 검토 2026-12-04] 움직이며 내리면 드럼에 닿고 밀림: 멈춘 뒤 내림
+      text: t('천천히 가서 파렛트가 드럼통 위에 오면 멈추고 내려놓아요'),
       labels: ['브레이크', '리프트'],
       done: (s) => s.load.moving.state === 'rest' && s.load.moving.support === 'drum',
     },
@@ -338,6 +373,16 @@ const rev: Lesson<S> = {
       text: t('멈춰서 포크를 수평으로 땅에 내려놓아요'),
       labels: ['리프트'],
       done: (s) => s.judge.stage === 'done',
+    },
+    {
+      // [강사 검토 2026-12-04] 마무리: 포크 내리고 → 중립 → 주차브레이크 (판정과 무관)
+      text: t('기어 N, 주차브레이크를 걸어요'),
+      labels: ['N', '주차'],
+      done: (s) => s.v.gear === 'N' && s.v.parking,
+      auto: (s) => {
+        s.v.setGear('N');
+        s.v.parking = true;
+      },
     },
   ],
   end: '코스 후반 끝. 이제 연습 시험으로 한 판',

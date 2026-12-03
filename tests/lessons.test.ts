@@ -68,3 +68,24 @@ test('lever words follow the flip setting', () => {
   expect(l.steps[0].text(ctx)).toContain('당겨');
   expect(l.steps[0].text({ ...ctx, flip: true })).toContain('밀어');
 });
+
+test('instructor order [강사 검토 2026-12-04]: start order, turn order, finish with N and parking', () => {
+  const { ctx } = start('levers');
+  const texts = (id: string) => LESSONS.find((l) => l.id === id)!.steps.map((s) => s.text(ctx));
+  const st = texts('straight');
+  const at = (arr: string[], w: string) => arr.findIndex((x) => x.includes(w));
+  expect(at(st, '주차브레이크')).toBe(0);
+  expect(at(st, '정강이')).toBe(1);
+  expect(at(st, '뒷바퀴')).toBe(2);
+  expect(at(st, 'F')).toBe(3);
+  const fwd = texts('fwd');
+  expect(at(fwd, '붙여')).toBeLessThan(at(fwd, '감아요'));
+  expect(at(fwd, '풀어요')).toBe(at(fwd, '감아요') + 1);
+  const rev = texts('rev');
+  expect(rev[1].indexOf('붙여')).toBeLessThan(rev[1].indexOf('감아요'));
+  expect(at(rev, '백레스트')).toBeGreaterThan(0);
+  expect(rev[rev.length - 1]).toContain('주차브레이크');
+  expect(texts('unload').find((x) => x.includes('선에 대요'))).toMatch(/^기어 N/);
+  expect(texts('load')[0]).toContain('구멍 가운데');
+  expect(texts('load')[0]).not.toContain('살짝 위');
+});
