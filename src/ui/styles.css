@@ -62,6 +62,8 @@ button {
 .gear {
   display: flex;
   gap: 2px;
+  /* 기어 묶음과 옆 버튼 사이 12px (위 띠 gap 6px + 6px) */
+  margin-right: 6px;
   padding: 2px;
   border-radius: 10px;
   background: rgba(29, 29, 34, 0.08);
@@ -324,11 +326,14 @@ button {
   .top-bar {
     gap: 2px;
   }
+  .gear {
+    margin-right: 10px;
+  }
   .gear button {
     width: 40px;
   }
   .chip {
-    padding: 0 9px;
+    padding: 0 7px;
     gap: 5px;
     font-size: 13px;
   }
@@ -372,4 +377,355 @@ button {
 }
 .debug:empty {
   display: none;
+}
+
+/* ---------- 6단계: 모드 흐름 (고르기·점검·레슨·메뉴·결과). 차분한 카드, 연출 없음 ---------- */
+.ov {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  background: rgba(24, 26, 32, 0.42);
+  z-index: 20;
+}
+.ov[hidden],
+.sheet[hidden],
+.lesson[hidden],
+.guide[hidden] {
+  display: none;
+}
+body.has-ov .hud {
+  visibility: hidden;
+}
+.card {
+  box-sizing: border-box;
+  width: min(520px, 100%);
+  max-height: 100%;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3);
+}
+.card.small {
+  width: min(360px, 100%);
+}
+.card-title {
+  margin: 0 0 8px;
+  font: 800 18px var(--font);
+}
+.card-sub {
+  margin: 0 0 10px;
+  color: var(--dim);
+  font: 600 14px var(--font);
+}
+.btn {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(29, 29, 34, 0.08);
+  color: var(--ink);
+  font: 700 15px var(--font);
+}
+.btn.go {
+  background: var(--ink);
+  color: #fff;
+}
+.btn.on {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.btn.ghost {
+  background: transparent;
+  color: var(--dim);
+}
+.btn:disabled {
+  opacity: 0.4;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+}
+.actions .btn {
+  flex: 1 1 auto;
+}
+.pick-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.pick-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-height: 64px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgba(29, 29, 34, 0.14);
+  text-align: left;
+  color: var(--ink);
+}
+.pick-row b {
+  font: 800 16px var(--font);
+}
+.pick-row span {
+  color: var(--dim);
+  font: 600 13px var(--font);
+}
+@media (orientation: portrait) {
+  .pick-list {
+    grid-template-columns: 1fr;
+  }
+}
+/* 시작 점검 */
+.check-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+.check-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--dim);
+  font: 600 14px var(--font);
+}
+.check-list li b {
+  min-width: 88px;
+  color: var(--ink);
+  font: 800 15px var(--font);
+}
+.check-list li i {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px #b9b7b0;
+}
+.check-list li.on i {
+  background: var(--c-f);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.card-sub.wait {
+  flex: 1 1 auto;
+  margin: 0;
+  align-self: center;
+  color: var(--ink);
+}
+/* 메뉴 시트 */
+.sheet {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(24, 26, 32, 0.42);
+  z-index: 30;
+}
+.sheet-card {
+  display: grid;
+  gap: 12px;
+  width: min(300px, 90vw);
+}
+.sheet-card .card-title {
+  margin: 0;
+}
+/* 레슨 판: 위 띠 아래 가운데 */
+.lesson {
+  position: absolute;
+  top: calc(max(10px, env(safe-area-inset-top)) + 58px);
+  left: 50%;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  width: min(440px, 52vw);
+  padding: 8px 12px 10px;
+  border-radius: 12px;
+  background: rgba(247, 245, 239, 0.94);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+}
+.ls-title {
+  margin: 0;
+  color: var(--dim);
+  font: 700 12px var(--font);
+}
+.ls-tag {
+  margin-right: 6px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: #fff;
+}
+.ls-text {
+  margin: 2px 0 0;
+  font: 800 15px/1.35 var(--font);
+}
+.ls-note {
+  margin: 4px 0 0;
+  color: #a23a2f;
+  font: 700 13px var(--font);
+}
+.ls-btns {
+  display: flex;
+  gap: 12px;
+  margin-top: 8px;
+}
+.ls-btns .btn {
+  min-height: 40px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+/* 레슨이 짚는 조작부: 조용한 테두리 (깜빡임 없음) */
+.hint {
+  outline: 3px solid #f2c200;
+  outline-offset: 3px;
+}
+/* 연습 시험 길잡이 */
+.guide {
+  position: absolute;
+  top: calc(max(10px, env(safe-area-inset-top)) + 58px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 12px;
+  border-radius: 10px;
+  background: rgba(247, 245, 239, 0.9);
+  font: 700 13px var(--font);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.guide.bad {
+  color: #a23a2f;
+}
+body[data-phase='drive'] .toast,
+body[data-phase='demo'] .toast {
+  top: calc(max(10px, env(safe-area-inset-top)) + 100px);
+}
+body[data-phase='drive'] .lesson:not([hidden]) ~ .toast {
+  top: calc(max(10px, env(safe-area-inset-top)) + 170px);
+}
+/* 가로: 레슨 판은 왼쪽 위 (가운데 앞 시야·몸 내밀기 화면을 덜 가리게), 핸들 위 */
+@media (orientation: landscape) {
+  .lesson {
+    left: max(10px, env(safe-area-inset-left));
+    transform: none;
+    width: min(360px, 40vw);
+  }
+  body[data-phase='drive'] .lesson:not([hidden]) ~ .toast {
+    top: calc(max(10px, env(safe-area-inset-top)) + 100px);
+  }
+}
+@media (orientation: portrait) {
+  .lesson {
+    width: calc(100vw - 24px);
+  }
+  .guide {
+    white-space: normal;
+    width: max-content;
+    max-width: calc(100vw - 24px);
+  }
+}
+/* 결과 */
+.card.result {
+  width: min(720px, 100%);
+}
+.rr-stamp {
+  display: inline-block;
+  margin: 0 0 4px;
+  padding: 2px 12px;
+  border: 3px solid currentColor;
+  border-radius: 8px;
+  font: 900 22px var(--font);
+}
+.rr-stamp.ok {
+  color: #1d7a45;
+}
+.rr-stamp.no {
+  color: #b23a2e;
+}
+.rr-dq {
+  margin: 0 0 4px;
+  color: #b23a2e;
+  font: 800 15px var(--font);
+}
+.rr-head {
+  margin: 0 0 8px;
+  color: var(--dim);
+  font: 700 14px var(--font);
+}
+.rr-sheet {
+  border-collapse: collapse;
+  margin: 0 0 8px;
+  font: 700 14px var(--font);
+}
+.rr-sheet th {
+  padding: 2px 16px 2px 0;
+  text-align: left;
+  color: var(--dim);
+}
+.rr-sheet td {
+  text-align: right;
+}
+.rr-sheet td small {
+  color: var(--dim);
+}
+.rr-sheet tr.sum th,
+.rr-sheet tr.sum td {
+  border-top: 1px solid rgba(29, 29, 34, 0.2);
+  color: var(--ink);
+}
+.rr-main {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgba(29, 29, 34, 0.12);
+}
+.rr-label {
+  margin: 0 0 2px;
+  color: var(--dim);
+  font: 700 12px var(--font);
+}
+.rr-what {
+  margin: 0;
+  font: 600 14px/1.4 var(--font);
+}
+.rr-how {
+  margin: 4px 0 0;
+  font: 800 14px/1.4 var(--font);
+}
+.rr-go {
+  margin-top: 8px;
+}
+.rr-others {
+  margin-top: 8px;
+  font: 600 13px var(--font);
+}
+.rr-others ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+.rr-note {
+  margin: 8px 0 0;
+  color: var(--dim);
+  font: 600 11px var(--font);
+}
+/* 가로: 결과를 두 칸으로 (왼쪽 도장·점수표, 오른쪽 고칠 것·버튼) — 낮은 화면에서 스크롤 없이 */
+@media (orientation: landscape) {
+  .card.result {
+    display: flex;
+    gap: 18px;
+    align-items: flex-start;
+  }
+  .rr-l {
+    flex: none;
+    max-width: 38%;
+  }
+  .rr-r {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
 }

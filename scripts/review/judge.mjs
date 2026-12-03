@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { launch } from './cdp.mjs';
 
 const port = process.argv[2] ?? '5199';
-const url = `http://localhost:${port}/?debug`;
+const url = `http://localhost:${port}/?debug&mode=practice&skipcheck`;
 const out = [];
 const log = (s) => {
   out.push(s);

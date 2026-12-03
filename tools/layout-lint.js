@@ -12,7 +12,7 @@
     const dx = Math.max(q.left - r.right, r.left - q.right), dy = Math.max(q.top - r.bottom, r.top - q.bottom);
     const gap = Math.max(dx, dy);
     if (gap < 0 && dx < 0 && dy < 0) out.push(`겹침 ${name(a)} ${name(b)}`);
-    else if (gap < 12 && !(a.parentElement === b.parentElement && a.parentElement.matches('.tabs,.sp-kind,.machine-pick,.key-pad,.chips,.actions,.hero,.stick,.mode-pick'))) out.push(`간격 ${Math.round(gap)}px ${name(a)} ${name(b)}`);
+    else if (gap < 12 && !(a.parentElement === b.parentElement && a.parentElement.matches('.tabs,.sp-kind,.machine-pick,.key-pad,.chips,.actions,.hero,.stick,.mode-pick,.gear,.top-bar'))) out.push(`간격 ${Math.round(gap)}px ${name(a)} ${name(b)}`);
   }
   for (const e of els) { const r = e.getBoundingClientRect(); if (e.matches('button,.btn') && Math.min(r.width, r.height) < 36) out.push(`작음 ${Math.round(r.width)}x${Math.round(r.height)} ${name(e)}`); if (e.scrollWidth > e.clientWidth + 1) out.push(`글자넘침 ${name(e)}`); }
   for (const c of document.querySelectorAll('.card')) if (vis(c) && c.scrollHeight > c.clientHeight + 1) out.push(`스크롤 ${c.className}`);

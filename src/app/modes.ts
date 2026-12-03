@@ -28,7 +28,7 @@ export const MODE_SPECS: Record<ModeKey, ModeSpec> = {
   tutorial: { key: 'tutorial', title: '배우기', sub: '레버부터 코스 반쪽씩, 시범과 함께', flags: TUTORIAL, check: false, startLimit: false, examiner: false, graded: false, sections: false, guide: true },
   // 자유 연습: 실격돼도 계속. 시간 판정 없음 (자유 운전 = 시계 끔, 5차 계획 '다음 계획')
   free: { key: 'free', title: '자유 연습', sub: '실격돼도 계속, 구간 다시 하기', flags: FREE, check: false, startLimit: false, examiner: false, graded: false, sections: true, guide: false },
-  practice: { key: 'practice', title: '연습 시험', sub: '실제 순서와 4분, 실격 안내', flags: PRACTICE, check: true, startLimit: true, examiner: false, graded: true, sections: false, guide: true },
+  practice: { key: 'practice', title: '연습 시험', sub: '실제 순서와 제한 시간, 실격 안내', flags: PRACTICE, check: true, startLimit: true, examiner: false, graded: true, sections: false, guide: true },
   exam: { key: 'exam', title: '실제 시험', sub: '감독관 앞에서 한 판, 실격이면 바로 끝', flags: EXAM, check: true, startLimit: true, examiner: true, graded: true, sections: false, guide: false },
 };
 export const MODE_ORDER: readonly ModeKey[] = ['tutorial', 'free', 'practice', 'exam'];

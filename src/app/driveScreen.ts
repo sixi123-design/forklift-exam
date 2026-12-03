@@ -1,20 +1,24 @@
 /**
- * 자유 운전 화면: 코스 + 지게차 + 운전석 카메라 + 핸들·페달·기어·리프트·틸트 레버 + 라인 경고.
+ * 운전 화면: 코스 + 지게차 + 운전석 카메라 + 핸들·페달·기어·리프트·틸트 레버 + 판정 알림.
  * 시뮬은 고정 60Hz(loop.ts), 그림은 두 스텝 사이를 섞는다(poseBlend).
+ * 한 판의 상태(차·마스트·짐·판정)는 리그 하나(src/sim/rig.ts): 다시 하기는 setRig로 통째로 바꾼다 (6단계).
+ * 흐름(모드·점검·레슨·결과)은 src/app/modeApp.ts가 맡고, 이 화면은 paused·timeScale·locked·onStep만 받는다.
  */
 import * as THREE from 'three';
 import { FORKLIFT } from '../config/forklift';
 import { CourseView } from '../render/courseView';
 import { ForkliftView } from '../render/forkliftView';
-import { buildCourse, type Course } from '../sim/course/courseGeo';
-import { PRACTICE } from '../core/ruleEngine';
-import { Judge, type JudgeEvent } from '../sim/judge/judge';
+import { ExaminerView } from '../render/examinerView';
+import { COURSE_D, type Course } from '../sim/course/courseGeo';
+import { FREE } from '../core/ruleEngine';
+import type { Judge, JudgeEvent } from '../sim/judge/judge';
 import type { Pallet } from '../sim/load/pallet';
-import { LoadSim } from '../sim/load/loadSim';
+import type { LoadSim } from '../sim/load/loadSim';
 import { PALLET_DIM } from '../sim/load/props';
-import { Mast } from '../sim/mast';
+import type { Mast } from '../sim/mast';
 import { driveBlend, type DriveView } from '../sim/poseBlend';
-import { Vehicle, type Gear } from '../sim/vehicle';
+import { makeRig, stepRig, type Rig } from '../sim/rig';
+import type { Gear, Vehicle } from '../sim/vehicle';
 import { buzz } from '../ui/buzz';
 import { Pedal, SteeringWheel } from '../ui/driveControls';
 import { Pad } from '../ui/gamepad';
@@ -30,12 +34,25 @@ const $ = (id: string) => document.getElementById(id) as HTMLElement;
 const GAZE_T = 0.3;
 
 export class DriveScreen {
-  readonly c: Course;
-  readonly v: Vehicle;
-  /** 포크 높이·경사. 출발 원위치에선 수평으로 땅에 내려 둠 (공개문제: 주차보조선에 포크를 내려놓음) */
-  readonly mast = new Mast(FORKLIFT);
+  /** 이번 판: 코스·차·마스트(출발 원위치에선 포크를 땅에)·짐·판정 */
+  rig: Rig;
+  get c(): Course {
+    return this.rig.c;
+  }
+  get v(): Vehicle {
+    return this.rig.v;
+  }
+  get mast(): Mast {
+    return this.rig.mast;
+  }
   /** 짐: 옮길 파렛트·표준 파렛트·드럼통 (__fk로도 보임) */
-  readonly load: LoadSim;
+  get load(): LoadSim {
+    return this.rig.load;
+  }
+  /** 판정: 고정 60Hz 스텝마다 같이 돎. 이번 판의 결과는 judge.result() */
+  get judge(): Judge {
+    return this.rig.judge;
+  }
   readonly fork: ForkliftView;
   readonly course: CourseView;
   readonly camera = new THREE.PerspectiveCamera(62, 1, 0.05, 400);
@@ -49,17 +66,30 @@ export class DriveScreen {
   private tiltLever: Lever;
   private keys = new Keys();
   private pad = new Pad();
-  private lean = false;
+  /** 몸 내밀기 (레슨이 읽고, 시범이 켬) */
+  lean = false;
   private chase = false;
   private gaze = { yaw: 0, pitch: -0.15, ex: 0, ey: 0, ez: 0 };
   private toastT = 0;
-  /** 판정: 고정 60Hz 스텝마다 같이 돎. 이번 판의 결과는 judge.result() (6단계 결과 화면이 읽음) */
-  readonly judge: Judge;
+  /** 시뮬 멈춤 (모드 고르기·점검·준비 중·결과): 그림만 그림 */
+  paused = true;
+  /** 시뮬 배속 (배우기 0.5배속) */
+  timeScale = 1;
+  /** 사람 입력을 안 받음 (시범: 자동 운전이 몬다) */
+  locked = false;
+  /** 고정 스텝마다 판정 사건과 함께 (흐름이 레슨·결과를 맡음) */
+  onStep: ((ev: JudgeEvent[], dt: number) => void) | null = null;
+  /** 실격 알림을 띄울지 (배우기는 레슨 판에 띄움) */
+  failToasts = true;
+  /** 실제 시험 감독관 (없으면 null) */
+  examiner: ExaminerView | null = null;
+  private scene: THREE.Scene;
+  private clock = 0;
   /** 판정 사건 기록 (실격·고칠 점·단계·끝) */
   readonly judgeLog: JudgeEvent[] = [];
   /** 이번 판에 실격 알림을 이미 띄움 */
   private failShown = false;
-  /** ?debug 자동 운전: 매 스텝 입력을 대신 정함 */
+  /** 자동 운전 (시범·?debug): 매 스텝 입력을 대신 정함 */
   auto: { control(dt: number): boolean } | null = null;
   /** 드럼을 흔들림·전도로 그렸음: 끝나면 한 번 똑바로 세움 */
   private drumDrawn = false;
@@ -68,16 +98,11 @@ export class DriveScreen {
   private fpsN = 0;
 
   constructor(scene: THREE.Scene, q: QLevel) {
-    this.c = buildCourse(FORKLIFT);
-    this.v = new Vehicle(FORKLIFT, this.c.startPose);
+    this.scene = scene;
+    // 신호는 흐름(modeApp)이 준다: 시작 점검의 준비 버튼 뒤, 또는 자유 연습·배우기는 판을 열 때
+    this.rig = makeRig(FREE);
     this.fork = new ForkliftView(FORKLIFT, q);
     this.course = new CourseView(this.c, q);
-    this.load = new LoadSim(this.c, FORKLIFT);
-    // [5차 판정] 신호는 화면을 연 순간 (출발 점검 화면에서 주는 신호는 6단계)
-    this.judge = new Judge(this.c, FORKLIFT, PRACTICE);
-    // 신호 뒤 1분 실격은 진짜 출발 신호(준비 버튼·시작 점검, 6단계)가 생길 때까지 끔 [강사 검토 2026-12-04]
-    this.judge.startCheck = false;
-    this.judge.signal();
     scene.add(this.course.group, this.fork.root);
     this.wheel = new SteeringWheel($('wheel-ctl'));
     this.brake = new Pedal($('pedal-brake'));
@@ -89,17 +114,52 @@ export class DriveScreen {
     this.blend.begin(this, this.cur);
   }
 
+  /** 새 판으로 바꿈 (다시 하기·구간·레슨). 화면 모델은 그대로, 짐 그림은 다음 프레임에 새 자리로 */
+  setRig(r: Rig) {
+    this.rig = r;
+    this.judgeLog.length = 0;
+    this.failShown = false;
+    this.auto = null;
+    this.acc = 0;
+    this.lean = false;
+    this.course.setDrum(0, r.load.drum.dir, false);
+    this.drumDrawn = false;
+    this.read();
+    this.blend.begin(r, this.cur);
+  }
+
+  /** 실제 시험 감독관 세우기·치우기 (출발 구역 옆 둘 + 하차 통로 옆 하나, 라인 밖) */
+  setExaminer(on: boolean) {
+    if (!on) {
+      if (this.examiner) this.scene.remove(this.examiner.group);
+      this.examiner = null;
+      return;
+    }
+    if (this.examiner) return;
+    const D = this.c.D;
+    const zOut = COURSE_D.BOX_BOT * D + 1.3; // [가정] 박스 아래 라인에서 1.3m 밖
+    const std = this.c.stdPallet.c;
+    const ex = new ExaminerView([
+      [this.c.drum.c.x + 1.2, zOut],
+      [std.x + 2.4, std.z],
+      [COURSE_D.X_START * D, zOut], // 시간 재는 감독관: 출발선 옆
+    ]);
+    this.scene.add(ex.group);
+    this.examiner = ex;
+  }
+
   private bindUi() {
     for (const b of document.querySelectorAll<HTMLButtonElement>('#gear-box [data-gear]')) {
       b.onclick = () => {
+        if (this.locked || this.paused) return;
         if (!this.v.setGear(b.dataset.gear as Gear)) this.toast('멈춘 뒤 바꾸세요');
       };
     }
-    $('btn-park').onclick = () => (this.v.parking = !this.v.parking);
+    $('btn-park').onclick = () => !this.locked && (this.v.parking = !this.v.parking);
     $('btn-lean').onclick = () => (this.lean = !this.lean);
     $('btn-view').onclick = () => (this.chase = !this.chase);
     addEventListener('keydown', (e) => {
-      if (e.repeat) return;
+      if (e.repeat || this.locked || this.paused) return;
       if (e.code === 'KeyF') this.v.setGear('F');
       else if (e.code === 'KeyN') this.v.setGear('N');
       else if (e.code === 'KeyR') this.v.setGear('R');
@@ -121,7 +181,7 @@ export class DriveScreen {
     c.tilt = this.mast.tilt;
   }
 
-  private toast(msg: string) {
+  toast(msg: string) {
     const t = $('toast');
     t.textContent = msg;
     t.hidden = false;
@@ -130,49 +190,50 @@ export class DriveScreen {
 
   frame(dt: number, aspect: number) {
     const v = this.v;
-    // 입력
+    const mast = this.mast;
+    // 입력 (시범 중·멈춤 중엔 사람 입력을 안 씀: 핸들 돌린 양도 버림)
     this.pad.poll();
     const k = this.keys;
-    v.input.wheelDelta += this.wheel.take();
-    v.input.steerRate = k.steer || -this.pad.lx;
-    v.input.accel = Math.max(this.accel.value, k.accel, this.pad.accel);
-    v.input.brake = Math.max(this.brake.value, k.brake, this.pad.brake);
-    // 레버: 기본은 당기면(아래로) 포크 상승·마스트 후경. 게임패드는 오른쪽 스틱 세로 = 리프트, 왼쪽 스틱 세로 = 틸트 (당기면 +)
-    const flip = loadFlag(LEVER_FLIP_KEY, false) ? -1 : 1;
-    const mast = this.mast;
-    mast.input.lift = pickAxis(flip * this.liftLever.value, k.lift, -this.pad.ry);
-    mast.input.tilt = pickAxis(flip * this.tiltLever.value, k.tilt, -this.pad.ly);
+    const wd = this.wheel.take();
+    if (!this.locked && !this.paused) {
+      v.input.wheelDelta += wd;
+      v.input.steerRate = k.steer || -this.pad.lx;
+      v.input.accel = Math.max(this.accel.value, k.accel, this.pad.accel);
+      v.input.brake = Math.max(this.brake.value, k.brake, this.pad.brake);
+      // 레버: 기본은 당기면(아래로) 포크 상승·마스트 후경. 게임패드는 오른쪽 스틱 세로 = 리프트, 왼쪽 스틱 세로 = 틸트 (당기면 +)
+      const flip = loadFlag(LEVER_FLIP_KEY, false) ? -1 : 1;
+      mast.input.lift = pickAxis(flip * this.liftLever.value, k.lift, -this.pad.ry);
+      mast.input.tilt = pickAxis(flip * this.tiltLever.value, k.tilt, -this.pad.ly);
+    } else if (this.locked) v.input.steerRate = 0;
     // 시뮬
-    this.blend.begin(this, this.cur);
-    const r = fixedSteps(this.acc, dt);
+    this.blend.begin(this.rig, this.cur);
+    const r = this.paused ? { steps: 0, acc: 0 } : fixedSteps(this.acc, dt * this.timeScale);
     this.acc = r.acc;
     for (let i = 0; i < r.steps; i++) {
       this.blend.before(this.cur);
       this.simStep();
       this.blend.after(this.cur);
     }
-    const b = this.blend.blend(this.cur, this.acc / SIM_DT);
+    const b = this.paused ? this.blend.blend(this.cur, 1) : this.blend.blend(this.cur, this.acc / SIM_DT);
     this.fork.setPose({ x: b.x, z: b.z, heading: b.heading, steer: b.steer, roll: b.roll, lift: b.lift, tilt: b.tilt, wheel: v.wheelAngle, liftLever: mast.input.lift, tiltLever: mast.input.tilt });
     this.drawLoad(b);
     this.course.update(dt);
+    this.clock += dt;
+    if (this.examiner) {
+      const p = this.fork.root.position;
+      this.examiner.update(dt, this.clock, new THREE.Vector3(p.x, 0.6, p.z));
+    }
     this.camAt(dt, aspect);
     this.hud(dt);
   }
 
   /** 고정 스텝 하나: 차 → 마스트 → 짐 → 판정 (판정은 화면과 같은 sim 상태만 봄) */
   simStep() {
-    const v = this.v;
-    const mast = this.mast;
-    this.auto?.control(SIM_DT);
-    // 짐 판정용: v.step 전 차 상태
-    const prev = { x: v.frontAxle.x, z: v.frontAxle.z, heading: v.heading, speed: v.speed };
-    v.step(SIM_DT);
-    mast.step(SIM_DT, v.rpm);
-    this.load.step(SIM_DT, v, mast, prev);
-    const ev = this.judge.step(SIM_DT, v, mast, this.load);
+    const ev = stepRig(this.rig, SIM_DT, this.auto);
     for (const id of this.judge.lineHits) this.course.flashLine(id);
     this.judgeEvents(ev);
     this.read();
+    this.onStep?.(ev, SIM_DT);
   }
 
   /** ?debug 전용: n 스텝을 한꺼번에 (자동 운전 빨리 감기) */
@@ -191,8 +252,8 @@ export class DriveScreen {
         if (this.failShown) continue;
         this.failShown = true;
         buzz([40, 30, 40]);
-        this.toast(`${e.v.title} · 실격`);
-      } else if (e.t === 'finish' && !failed) {
+        if (this.failToasts) this.toast(`${e.v.title} · 실격`);
+      } else if (e.t === 'finish' && !failed && this.failToasts) {
         // 같은 스텝에 실격이 났으면 실격 알림이 남음 (실격과 합격이 같이 뜨지 않음)
         this.toast(e.result.pass ? '과제 끝 · 합격' : '과제 끝 · 불합격');
       }

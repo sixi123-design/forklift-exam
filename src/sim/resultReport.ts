@@ -41,7 +41,7 @@ export function makeReport(r: JudgeResult, graded: boolean, failStage: Stage | n
     rest = fixes.slice(1);
   }
   const head = r.fail ? (r.finished ? '끝까지 갔지만 실격이 있어요' : '실격으로 멈췄어요') : r.finished ? '과제를 끝냈어요' : '끝까지 가지 않았어요';
-  const time = r.taskTime === null ? null : r.taskTime > JUDGE.timeLimit ? '시간 초과' : '시간 안';
+  const time = !graded || r.taskTime === null ? null : r.taskTime > JUDGE.timeLimit ? '시간 초과' : '시간 안';
   return {
     graded,
     stamp: graded ? (r.pass ? '합격' : '불합격') : null,

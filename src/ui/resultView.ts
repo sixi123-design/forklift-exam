@@ -6,7 +6,8 @@ import type { ResultReport } from '../sim/resultReport';
 
 const esc = (t: string) => t.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-export function resultHtml(rep: ResultReport): string {
+/** actions = 아래 버튼 줄 HTML (오른쪽 칸 끝에 붙음) */
+export function resultHtml(rep: ResultReport, actions = ''): string {
   const stamp = rep.stamp ? `<p class="rr-stamp ${rep.stamp === '합격' ? 'ok' : 'no'}">${rep.stamp}</p>` : '';
   const dq = rep.dqLine ? `<p class="rr-dq">${esc(rep.dqLine)}</p>` : '';
   const head = `<p class="rr-head">${esc(rep.head)}${rep.time ? ` · ${rep.time}` : ''}</p>`;
@@ -16,8 +17,8 @@ export function resultHtml(rep: ResultReport): string {
     : '';
   const m = rep.main;
   const main = m
-    ? `<section class="rr-main"><p class="rr-label">제일 고칠 것</p><p class="rr-what"><b>${esc(m.name)}</b> ${esc(m.what)}</p>${m.tip ? `<p class="rr-how">${esc(m.tip)}</p>` : ''}${m.lesson ? `<button class="btn rr-go" data-lesson="${esc(m.lesson)}">이 부분 배우기</button>` : ''}</section>`
+    ? `<section class="rr-main"><p class="rr-label">제일 고칠 것 · ${esc(m.name)}</p><p class="rr-what">${esc(m.what)}</p>${m.tip ? `<p class="rr-how">${esc(m.tip)}</p>` : ''}${m.lesson ? `<button class="btn rr-go" data-act="lesson" data-id="${esc(m.lesson)}">이 부분 배우기</button>` : ''}</section>`
     : `<section class="rr-main"><p class="rr-what">실격도 고칠 점도 없었어요</p></section>`;
   const others = rep.others.length ? `<details class="rr-others"><summary>그 밖에 고칠 것</summary><ul>${rep.others.map((o) => `<li><b>${esc(o.name)}</b> ${esc(o.what)}</li>`).join('')}</ul></details>` : '';
-  return `${stamp}${dq}${head}${sheet}${main}${others}<p class="rr-note">${esc(rep.note)}</p>`;
+  return `<div class="rr-l">${stamp}${dq}${head}${sheet}<p class="rr-note">${esc(rep.note)}</p></div><div class="rr-r">${main}${others}${actions}</div>`;
 }

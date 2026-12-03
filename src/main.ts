@@ -1,9 +1,12 @@
 /**
- * 진입점: 렌더러·빛·장면 + 자유 운전 화면 (1차 계획 범위).
+ * 진입점: 렌더러·빛·장면 + 운전 화면 + 모드 흐름(6단계: 임시 모드 고르기 → 점검 → 운전 → 결과).
  * 화질은 자동(느리면 내림) — 판정은 화질과 무관.
+ * 주소 ?mode=free|practice|exam 이면 그 모드로 바로 (?debug&skipcheck면 점검 없이 신호).
  */
 import * as THREE from 'three';
 import { DriveScreen } from './app/driveScreen';
+import { ModeApp } from './app/modeApp';
+import type { ModeKey } from './core/ruleEngine';
 import { current, Q, tick } from './ui/quality';
 import './ui/styles.css';
 
@@ -21,13 +24,23 @@ sun.position.set(-10, 14, 6);
 scene.add(hemi, sun);
 
 const screen = new DriveScreen(scene, q.level);
-(window as unknown as { __fk: DriveScreen; __THREE: typeof THREE }).__fk = screen;
-if (new URLSearchParams(location.search).has('debug')) {
+const app = new ModeApp(screen);
+const qs = new URLSearchParams(location.search);
+const debug = qs.has('debug');
+(window as unknown as { __fk: DriveScreen; __app: ModeApp }).__fk = screen;
+(window as unknown as { __app: ModeApp }).__app = app;
+const want = qs.get('mode') as ModeKey | null;
+if (want === 'free' || want === 'practice' || want === 'exam') {
+  app.mode = want;
+  app.newRun(undefined, debug && qs.has('skipcheck'));
+} else if (want === 'tutorial') app.showLessons();
+else app.showPick();
+if (debug) {
   (window as unknown as { __THREE: typeof THREE }).__THREE = THREE;
-  // 자동 운전은 ?debug에서만 불러옴 (평소 묶음에 안 들어감). 화면을 막 연 출발 자리에서 __auto({...틀린 판})
+  // 자동 운전: 지금 판 출발 자리에서 __auto({...틀린 판})
   void import('./dev/autopilot').then(({ Autopilot }) => {
     (window as unknown as { __auto: (plan?: object) => void }).__auto = (plan = {}) => {
-      screen.auto = new Autopilot({ v: screen.v, mast: screen.mast, load: screen.load, c: screen.c }, plan);
+      screen.auto = new Autopilot(screen.rig, plan);
     };
   });
 }
@@ -52,8 +65,9 @@ function loop(now: number) {
     const lv = tick(frameAvg);
     if (lv !== null) renderer.setPixelRatio(Math.min(devicePixelRatio, Q[lv].dprCap));
   }
+  app.frame(dt);
   screen.frame(dt, innerWidth / Math.max(1, innerHeight));
-  renderer.render(scene, screen.camera);
+  if (!app.busy) renderer.render(scene, screen.camera);
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
