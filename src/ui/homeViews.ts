@@ -162,7 +162,7 @@ export function settingsHtml(s: SettingsState): string {
     `<div class="card settings"><button class="btn ghost pw-x" data-act="setClose">닫기</button><p class="card-title">설정</p><div class="set-grid">` +
     group('화질', seg('setQ', ['자동', '부드럽게', '보통', '선명하게'], qi), s.aaLater ? '일부는 앱을 다시 켜면 바뀌어요' : '느리면 부드럽게') +
     group('레버 방향', seg('setFlip', ['당기면 올림', '밀면 올림'], s.flip ? 1 : 0), '리프트는 올림, 틸트는 뒤로 기울기') +
-    group('소리', seg('setSound', ['켬', '끔'], s.sound ? 0 : 1), '출발 신호 호각') +
+    group('소리', seg('setSound', ['켬', '끔'], s.sound ? 0 : 1), '엔진·유압·출발 호각') +
     group('진동', seg('setBuzz', ['켬', '끔'], s.buzz ? 0 : 1), s.canBuzz ? '' : '이 기기는 진동을 못 써요') +
     group('구매', buy) +
     group(

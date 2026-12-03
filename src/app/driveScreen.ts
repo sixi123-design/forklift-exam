@@ -20,6 +20,7 @@ import { driveBlend, type DriveView } from '../sim/poseBlend';
 import { makeRig, stepRig, type Rig } from '../sim/rig';
 import type { Gear, Vehicle } from '../sim/vehicle';
 import { buzz } from '../ui/buzz';
+import { MachineSound, type SoundState } from '../ui/machineSound';
 import { Pedal, SteeringWheel } from '../ui/driveControls';
 import { Pad } from '../ui/gamepad';
 import { Keys } from '../ui/joystick';
@@ -118,6 +119,11 @@ export class DriveScreen {
   private hudGear: Gear | null = null;
   private hudLean: boolean | null = null;
   private hudChase: boolean | null = null;
+  /** 엔진·유압·쿵·후진 경보 (설계 §8) */
+  readonly sound = new MachineSound();
+  private soundIn: SoundState = { active: false, paused: true, rpm: 0.3, lift: 0, tilt: 0, atEnd: false, gear: 'N' };
+  /** 소리로 낸 짐 사건 수 (빨리 감기·지난 판 사건은 소리 내지 않음) */
+  private soundSeen = 0;
 
   constructor(scene: THREE.Scene, q: QLevel) {
     this.scene = scene;
@@ -140,6 +146,7 @@ export class DriveScreen {
   setRig(r: Rig) {
     this.rig = r;
     this.judgeLog.length = 0;
+    this.soundSeen = r.load.events.length;
     this.failShown = false;
     this.auto = null;
     this.acc = 0;
@@ -270,6 +277,27 @@ export class DriveScreen {
     }
     this.camAt(dt, aspect);
     this.hud(dt);
+  }
+
+  /**
+   * 매 프레임 (main.ts, 멈춘 화면에서도): 소리. active = 운전석에 앉아 엔진이 도는 화면 (운전·시범·시작 점검).
+   * 새 객체 없이 같은 상태 객체를 채움
+   */
+  soundTick(active: boolean) {
+    const s = this.soundIn;
+    const v = this.v;
+    const m = this.mast;
+    s.active = active;
+    s.paused = this.paused;
+    s.rpm = v.rpm;
+    s.lift = m.input.lift;
+    s.tilt = m.input.tilt;
+    s.atEnd = m.atEnd;
+    s.gear = v.gear;
+    this.sound.update(s);
+    const ev = this.load.events;
+    if (active) for (; this.soundSeen < ev.length; this.soundSeen++) this.sound.thunk(ev[this.soundSeen]);
+    else this.soundSeen = ev.length;
   }
 
   /** 고정 스텝 하나: 차 → 마스트 → 짐 → 판정 (판정은 화면과 같은 sim 상태만 봄) */

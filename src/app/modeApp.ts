@@ -127,6 +127,10 @@ export class ModeApp {
     if (p === 'drive' || p === 'demo' || p === 'check') return true;
     return this.drawLeft-- > 0;
   }
+  /** 운전석에 앉아 엔진이 도는 화면: 엔진·유압 소리 (시작 점검은 시동이 걸린 채) */
+  get hearsEngine(): boolean {
+    return this.phase === 'drive' || this.phase === 'demo' || this.phase === 'check';
+  }
   /** 멈춘 화면(홈·레슨 목록·결과): 그리지 않는 프레임엔 운전 화면 갱신도 건너뜀 [검토 M6] */
   get still(): boolean {
     return this.phase === 'pick' || this.phase === 'lessons' || this.phase === 'result';
@@ -343,7 +347,10 @@ export class ModeApp {
       case 'lesson':
         return this.startLesson(d.id!);
       case 'tick':
-        if (this.check?.tick(d.key as CheckItem)) this.overlay(checkHtml(this.check, this.mode));
+        if (this.check?.tick(d.key as CheckItem)) {
+          if (d.key === 'belt') this.screen.sound.click();
+          this.overlay(checkHtml(this.check, this.mode));
+        }
         return;
       case 'ready':
         if (this.check?.ready()) {

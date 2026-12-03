@@ -11,6 +11,7 @@ import { ModeApp } from './app/modeApp';
 import { recheck } from './core/entitlement';
 import type { ModeKey } from './core/ruleEngine';
 import { current, Q, tick } from './ui/quality';
+import { unlockAudio } from './ui/signal';
 import './ui/styles.css';
 
 const q = current();
@@ -27,6 +28,8 @@ sun.position.set(-10, 14, 6);
 scene.add(hemi, sun);
 
 const screen = new DriveScreen(scene, q.level);
+// 소리: 첫 터치·클릭·키에서 장치를 열고 깨움 (아이폰 사파리)
+unlockAudio();
 const app = new ModeApp(screen);
 const qs = new URLSearchParams(location.search);
 const debug = qs.has('debug');
@@ -83,6 +86,8 @@ function loop(now: number) {
   // 멈춘 화면(홈·목록·결과)에서 그리지 않는 프레임은 운전 화면 갱신(입력·보간·카메라)도 건너뜀 [검토 M6]
   if (draw || !app.still) screen.frame(dt, innerWidth / Math.max(1, innerHeight));
   if (draw) renderer.render(scene, screen.camera);
+  // 소리: 운전 화면이 아니면 줄이고 잠시 뒤 쉼 (홈·결과에서도 불러야 쉼)
+  screen.soundTick(app.hearsEngine);
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
