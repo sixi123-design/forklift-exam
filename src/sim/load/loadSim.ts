@@ -59,6 +59,8 @@ export class LoadSim {
   readonly drum: Drum;
   /** 판 전체 기록 (4단계가 읽음) */
   readonly events: LoadEvent[] = [];
+  /** 실었을 때 차 제동 배율 (기본 LOADED_BRAKE = 1). 테스트·무거운 짐 모드가 바꿈 */
+  loadedBrake = LOADED_BRAKE;
   /** 테스트용: 이번 스텝에 접촉 계산을 한 물체 수 */
   checked = 0;
   /** 지난 스텝 포크가 땅에 닿아 있었나 (null = 아직 모름: 출발 때 땅에 놓인 포크는 사건 아님) */
@@ -139,7 +141,7 @@ export class LoadSim {
     this.forkLow = low;
     if (wasCarried && mv.state === 'rest' && mv.pose.y <= 0) ev.push({ t: 'palletGround' });
 
-    v.brakeScale = mv.state === 'forks' ? LOADED_BRAKE : 1;
+    v.brakeScale = mv.state === 'forks' ? this.loadedBrake : 1;
     this.events.push(...ev);
   }
 
@@ -243,7 +245,7 @@ export class LoadSim {
       const p = rectCircle(cu, cw, m.a, m.a + m.forkLen, s * m.forkZ - hw, s * m.forkZ + hw, d.r);
       if (p && forkBottomAt(g, m, p.qu) < DRUM_H) take(p, fwd, left);
     }
-    // 백레스트: 두 날 바깥 폭 [가정]
+    // 백레스트: 두 날 바깥 폭 [가정]. forkZ 0.28이면 정면에서는 날이 먼저 닿아 여기까지 안 옴 (다른 사양용으로 남김)
     if (g.heelY < DRUM_H) take(rectCircle(cu, cw, m.a - BACKREST_T, m.a, -(m.forkZ + hw), m.forkZ + hw, d.r), fwd, left);
     // 실린 파렛트 (바닥이 드럼 높이 아래)
     const mv = this.moving;

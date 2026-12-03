@@ -165,18 +165,28 @@ test('centered forks at drum body height touch the drum', () => {
   expect(r.of('drumTopple').length).toBe(0);
 });
 
-test('loaded sets brakeScale', () => {
+test('brakeScale follows carried state (loaded scale wired, sentinel overwritten)', () => {
   const r = new Rig();
+  expect(r.sim.loadedBrake).toBe(LOADED_BRAKE);
+  // 기본값(1)과 다른 배율로 연결을 확인
+  r.sim.loadedBrake = 0.7;
+  r.v.brakeScale = 0.5;
+  r.step();
   expect(r.v.brakeScale).toBe(1);
   r.alignTo(r.c.drum.c, 0);
   r.setLift(holeMid(DRUM_H));
   r.drive(0.05 + m.forkLen - 0.02);
   r.raise(0.1);
-  expect(r.v.brakeScale).toBe(LOADED_BRAKE);
+  expect(r.sim.moving.state).toBe('forks');
+  r.v.brakeScale = 0.5;
+  r.step();
+  expect(r.v.brakeScale).toBe(0.7);
   // 제자리에 다시 내려놓음
   while (r.sim.moving.state === 'forks') r.raise(-0.005);
   expect(r.sim.moving.state).toBe('rest');
   expect(r.sim.moving.support).toBe('drum');
+  r.v.brakeScale = 0.5;
+  r.step();
   expect(r.v.brakeScale).toBe(1);
   // 빼면 place (드럼 중심 기준)
   r.raise(-0.03);

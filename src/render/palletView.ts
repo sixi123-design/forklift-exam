@@ -14,8 +14,8 @@ const DRUM_RIB = 0x274f8c;
 const CARGO = 0xb8875a;
 /** 표준 파렛트 모서리 흰 표시 [강사 검토 2026-12-03] 하차 때 덮었나 보는 기준 */
 const MARK = 0xf4f4f4;
-/** 모서리 표시 ㄱ자 한 변 길이·폭 (m) [가정] */
-const MARK_L = 0.15;
+/** 모서리 표시 ㄱ자 한 변 길이·폭 (m) [가정] 한 변은 끝 윗판(폭 0.13) 안에 들어감 */
+const MARK_L = 0.12;
 const MARK_W = 0.04;
 
 // 치수는 판정과 같은 곳(sim/load/props)에서
