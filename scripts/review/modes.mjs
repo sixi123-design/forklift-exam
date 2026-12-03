@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { launch, SHOTS } from './cdp.mjs';
 
 const port = process.argv[2] ?? '5198';
-const base = `http://localhost:${port}/?dev`;
+const base = `http://localhost:${port}/?dev&pro=1`; // pro=1: 개발 서버 테스트 이용권 (7단계 문, 무료·유료는 home.mjs)
 const DIR = join(SHOTS, 'p6');
 mkdirSync(DIR, { recursive: true });
 const LINT = readFileSync('tools/layout-lint.js', 'utf8');
@@ -49,7 +49,7 @@ try {
   // 화면 글자에 숫자 (debug 줄·결과 점수표 빼고)
   const digits = async (name) => {
     const r = await b.js(`(()=>{const w=document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); const r=[]; let n;
-      while((n=w.nextNode())){const e=n.parentElement; if(!e||e.closest('.rr-guide,.pick-row .no,script,style')) continue; const s=getComputedStyle(e); if(s.display==='none'||s.visibility==='hidden'||e.closest('[hidden]')) continue;
+      while((n=w.nextNode())){const e=n.parentElement; if(!e||e.closest('.rr-guide,.pick-row .no,.home-recent,script,style')) continue; const s=getComputedStyle(e); if(s.display==='none'||s.visibility==='hidden'||e.closest('[hidden]')) continue;
       const q=e.getBoundingClientRect(); if(!q.width) continue; if(/\\d/.test(n.textContent)) r.push(n.textContent.trim());} return r.join(' / ')})()`);
     check(!r, `no digits on screen ${name}${r ? ': ' + r : ''}`);
   };
@@ -80,7 +80,7 @@ try {
     await b.open(base);
     await b.js(`localStorage.clear()`);
     for (let i = 0; i < 20 && !(await b.js('typeof window.__auto === "function"')); i++) await b.sleep(250);
-    check((await phase()) === 'pick', 'opens on the mode picker');
+    check((await phase()) === 'pick', 'opens on the home');
     await shot(`${tag}-01-pick`);
     await lint('pick');
     await digits('pick');
@@ -124,7 +124,7 @@ try {
     // ---- 연습 시험: 점검 → 준비 끝 → 신호 → 골든 런 → 합격 결과
     await b.tap('#btn-menu');
     await b.tap('[data-act="pick"]');
-    check((await phase()) === 'pick', 'menu → mode picker');
+    check((await phase()) === 'pick', 'menu → home');
     await b.tap('[data-act="mode"][data-mode="practice"]');
     check((await phase()) === 'check', 'practice: start check first');
     await b.sleep(1500);
@@ -234,7 +234,11 @@ try {
     let leanOff = false;
     for (let k = 0; k < 400 && !(await b.js('__app.tutor.cleared')); k++) {
       await b.js('__fk.simSteps(30)');
-      if (!leanOff && (await b.js('__app.tutor.step')) >= 4 && Math.abs(await b.js('__fk.v.speed')) > 0.85) leanOff = !(await b.js('__fk.lean'));
+      // 풀림은 그리는 프레임에서 일어남: 빨리 감은 뒤 두 프레임을 기다려 봄 (헤드리스 프레임이 느릴 때 놓치지 않게)
+      if (!leanOff && (await b.js('__app.tutor.step')) >= 4 && Math.abs(await b.js('__fk.v.speed')) > 0.85) {
+        await b.js('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(0))))');
+        leanOff = !(await b.js('__fk.lean'));
+      }
     }
     check(await b.js('__app.tutor.cleared'), 'lesson demo clears the lesson');
     check(leanOff, 'lean lets go by itself once the forklift drives off');

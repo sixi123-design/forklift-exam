@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { launch } from './cdp.mjs';
 
 const port = process.argv[2] ?? '5199';
-const url = `http://localhost:${port}/?dev&mode=practice&skipcheck`;
+const url = `http://localhost:${port}/?dev&pro=1&mode=practice&skipcheck`; // pro=1: 개발 서버 테스트 이용권 (7단계 문)
 const out = [];
 const log = (s) => {
   out.push(s);
