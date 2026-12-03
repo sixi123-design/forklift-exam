@@ -104,6 +104,8 @@ export class Judge {
   private evSeen = 0;
   private prevRects: P[][] | null = null;
   private prevAxle: P | null = null;
+  /** 직전 스텝 포크 끝 (끌림은 앞차축이 아니라 포크 끝 이동으로 잼: 제자리 조향도 끝은 옆으로 끌림) [아스트라 2026-12-04] */
+  private prevTip: P | null = null;
   private prevCell: Cell = 'box';
   private touching = new Set<LineId>();
   private prevLow = false;
@@ -144,6 +146,7 @@ export class Judge {
       this.evSeen = load.events.length;
       this.prevRects = null;
       this.prevAxle = null;
+      this.prevTip = null;
       return [];
     }
     this.out = [];
@@ -157,7 +160,9 @@ export class Judge {
     const cell = cellOf(c, axle);
     const prevAxle = this.prevAxle ?? axle;
     const ds = (axle.x - prevAxle.x) * fwd.x + (axle.z - prevAxle.z) * fwd.z;
-    const moved = Math.hypot(axle.x - prevAxle.x, axle.z - prevAxle.z);
+    const tip = { x: axle.x + fwd.x * g.tipX, z: axle.z + fwd.z * g.tipX };
+    const prevTip = this.prevTip ?? tip;
+    const tipMoved = Math.hypot(tip.x - prevTip.x, tip.z - prevTip.z);
     const flags = this.engine.flags;
     this.t += dt;
     if (CLOCK.has(this.stage)) this.taskT += dt;
@@ -174,11 +179,12 @@ export class Judge {
       // 실격 6: 포크가 땅에 닿은 채 포크 끝이 출발선에 닿음
       const tipX = axle.x + fwd.x * g.tipX;
       if (this.edge('drag', load.forkOnGround && tipX >= xs - HW)) this.fail('D-FORKDRAG', '포크 끝이 출발선에 닿음');
-      if (prevAxle.x < xs && axle.x >= xs) {
+      // 출발 구역 안에서 지날 때만 (선분 밖 같은 x를 지나는 것은 출발 아님) [아스트라 2026-12-04]
+      if (cell === 'box' && prevAxle.x < xs && axle.x >= xs) {
         this.started = true;
         this.setStage('load1');
       }
-    } else if (this.stage === 'home' && prevAxle.x > xs && axle.x <= xs) {
+    } else if (this.stage === 'home' && cell === 'box' && prevAxle.x > xs && axle.x <= xs) {
       if (!(mv.state === 'rest' && mv.support === 'drum')) this.fail('D-COURSE', '드럼통 위에 내려놓지 않고 도착');
       this.setStage('park');
     }
@@ -202,7 +208,10 @@ export class Judge {
     const toppled = batch.some((e) => e.t === 'drumTopple');
     let pickupShort: number | null = null;
     for (const e of batch) {
-      if (e.t === 'fall') this.fail('D-DROP', '파렛트가 떨어짐');
+      // 드럼이 넘어지며 위 파렛트가 같이 떨어진 것은 드럼 전도 하나로 셈 [아스트라 2026-12-04]
+      if (e.t === 'fall') {
+        if (!toppled) this.fail('D-DROP', '파렛트가 떨어짐');
+      }
       else if (e.t === 'drumTopple') this.fail('D-DRUMFALL', '드럼통이 넘어짐');
       else if (e.t === 'drumTouch' && !toppled) this.fail('D-DRUMTOUCH', '드럼통에 닿음');
       else if (e.t === 'palletGround') this.fail('D-GROUND', '파렛트가 땅에 닿음');
@@ -283,7 +292,8 @@ export class Judge {
     // 7. 포크 땅 닿음 (실격 12·13), 후진선 터치
     const low = load.forkOnGround;
     const lowNear = g.lowY <= JUDGE.touchY;
-    const onBack = lowNear && this.contactHits(v, g, 'backLine', JUDGE.touchY);
+    // 2cm 안이면 댄 것으로 치되, 실제로 땅에 닿은 곳(5mm)이 선 밖이면 아님 (끝은 선 너머 땅, 선 위는 떠 있음)
+    const onBack = lowNear && this.contactHits(v, g, 'backLine', JUDGE.touchY) && !(load.forkOnGround && !this.contactHits(v, g, 'backLine', 0.005));
     if ((this.stage === 'backLine' || this.stage === 'reload') && onBack) {
       if (!this.backTouched) {
         this.backTouched = true;
@@ -297,15 +307,12 @@ export class Judge {
       this.groundOnLine = onLine;
       this.drag = 0;
       if (!onLine) {
-        // 후진선 가까이(포크 끝이 띠 가운데에서 1m 안 [가정])에서 내린 것만 실격 13, 나머지는 실격 12
-        const tipZ = axle.z + fwd.z * g.tipX;
-        const bl = bandOf(c, 'backLine');
-        const near = (this.stage === 'backLine' || this.stage === 'reload') && Math.abs(tipZ - (bl.z0 + bl.z1) / 2) < 1;
-        if (near) this.fail('D-BACKLINE', '후진선 밖 땅에 닿음');
+        // 후진선 터치 단계(아직 못 댐)에서 선 밖에 내린 것은 실격 13, 그 밖은 실격 12 [아스트라 2026-12-04]
+        if (this.stage === 'backLine') this.fail('D-BACKLINE', '후진선 밖 땅에 닿음');
         else this.fail('D-GROUND', '포크가 땅에 닿음');
       }
     } else if (low && this.groundOnLine) {
-      this.drag += moved;
+      this.drag += tipMoved;
       if (this.drag > JUDGE.drag || !this.contactHits(v, g, 'backLine', 0.005)) {
         this.groundOnLine = false;
         this.fail('D-BACKLINE', '포크를 땅에 댄 채 끌림');
@@ -347,6 +354,7 @@ export class Judge {
 
     this.prevRects = rects;
     this.prevAxle = { x: axle.x, z: axle.z };
+    this.prevTip = tip;
     return this.out;
   }
 
@@ -354,6 +362,7 @@ export class Judge {
   resetMotion(): void {
     this.prevRects = null;
     this.prevAxle = null;
+    this.prevTip = null;
   }
 
   result(): JudgeResult {
@@ -401,11 +410,15 @@ export class Judge {
       // 실격 15: 닿은 순간 어긋남
       const o = this.offsetOnStd(load);
       if (o > JUDGE.offset) this.fail('D-OFFSET', '닿은 순간');
+      if (this.stage === 'courseFwd' && this.route && !this.route.done) this.fail('D-COURSE', '구간을 건너뜀');
       if (this.stage === 'courseFwd') this.setStage('unload');
       else if (this.stage === 'courseRev' && this.route && this.route.max === 0) this.setStage('reload');
     } else if (mv.support === 'drum') {
       if (this.stage === 'courseFwd' && this.route && this.route.max === 0) this.setStage('load1');
-      else if (this.stage === 'courseRev') this.setStage('place');
+      else if (this.stage === 'courseRev') {
+        if (this.route && !this.route.done) this.fail('D-COURSE', '구간을 건너뜀');
+        this.setStage('place');
+      }
     }
   }
 
@@ -456,7 +469,8 @@ export class Judge {
 
   // ---------- 기록 ----------
   private setStage(s: Stage) {
-    if (this.stage === s) return;
+    // 실제 시험에서 실격으로 멈춘 뒤에는 단계도 그대로 [아스트라 2026-12-04]
+    if (this.stage === s || this.ended) return;
     this.stage = s;
     this.wrongDir = 0;
     this.out.push({ t: 'stage', stage: s });

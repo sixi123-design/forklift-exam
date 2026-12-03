@@ -244,8 +244,8 @@ test('drum touched by the forks -> D-DRUMTOUCH; rammed over -> D-DRUMFALL once',
   const prev = q.snap();
   q.v.frontAxle = { x: d.x - q.c.drum.r - m.a + 0.1, z: q.v.frontAxle.z };
   q.tick(1, prev);
-  expect(q.fails()).toContain('D-DRUMFALL');
-  expect(q.fails()).not.toContain('D-DRUMTOUCH');
+  // 위에 있던 파렛트가 같이 떨어져도 사유는 하나 [아스트라 2026-12-04]
+  expect(q.fails()).toEqual(['D-DRUMFALL']);
 });
 
 /** 실은 채 스텁 표준 파렛트 앞(북쪽 보기)으로 순간이동: 바닥이 표준 파렛트 위 */
@@ -338,6 +338,43 @@ test('D-BACKLINE: forks put down off the back line, or dragged along it', () => 
   q.tick(5);
   q.drive(-0.15);
   expect(q.fails()).toEqual(['D-BACKLINE']);
+});
+
+test('[아스트라 2026-12-04] backLine stage: forks put down anywhere off the line is D-BACKLINE; steering on the line drags the tips', () => {
+  const r = new JRig();
+  atBackLine(r, -1.5);
+  r.fork(0, -3 * deg);
+  r.tick(5);
+  expect(r.fails()).toEqual(['D-BACKLINE']);
+  // 앞차축 제자리에서 방향만 틀어 포크 끝이 옆으로 10cm 넘게 끌림
+  const q = new JRig();
+  atBackLine(q);
+  q.fork(0, -3 * deg);
+  q.tick(5);
+  expect(q.fails()).toEqual([]);
+  q.turnTo(N + 0.07, 10);
+  expect(q.fails()).toEqual(['D-BACKLINE']);
+});
+
+test('[아스트라 2026-12-04] landing on the std pallet before the forward route is done is D-COURSE', () => {
+  const r = new JRig();
+  carryToStub(r);
+  r.j.route = new Route(FWD_ROUTE);
+  r.j.route.at('box');
+  const mv = r.load.moving;
+  const sp = r.c.stdPallet.c;
+  r.moveTo(sp.x, sp.z + m.a + mv.gap + S / 2, N);
+  r.fork(0.25);
+  while (mv.state === 'forks') r.raiseTo(r.mast.lift - 0.005, 1);
+  expect(r.fails()).toEqual(['D-COURSE']);
+});
+
+test('[아스트라 2026-12-04] exam: after the fail at pickup no stage moves on', () => {
+  const r = new JRig(EXAM);
+  r.start();
+  r.pickupAtDrum(0.25);
+  expect(r.fails()).toEqual(['D-SHORT']);
+  expect(r.j.stage).toBe('load1');
 });
 
 test('D-NOLOAD: after unloading, forks pulled well past the back line', () => {
