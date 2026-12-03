@@ -1,13 +1,13 @@
 // 판정 직접 해 보기 (헤드리스 Edge): node scripts/review/judge.mjs [port]
 // dev 서버를 스스로 띄우고 끝나면 브라우저·서버를 모두 끔.
-// 실제 화면(DriveScreen)의 고정 스텝 경로 그대로 자동 운전(?debug __auto)을 돌린다. 빨리 감기는 __fk.simSteps(n) (같은 simStep).
+// 실제 화면(DriveScreen)의 고정 스텝 경로 그대로 자동 운전(?dev __auto)을 돌린다. 빨리 감기는 __fk.simSteps(n) (같은 simStep).
 // 맞게 한 판 1번 → 합격, 틀린 판 2번 → 맞는 사유로 실격 알림. 알림 글자에 숫자 없음.
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { launch } from './cdp.mjs';
 
 const port = process.argv[2] ?? '5199';
-const url = `http://localhost:${port}/?debug&mode=practice&skipcheck`;
+const url = `http://localhost:${port}/?dev&mode=practice&skipcheck`;
 const out = [];
 const log = (s) => {
   out.push(s);

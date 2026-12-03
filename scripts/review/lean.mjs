@@ -29,7 +29,7 @@ try {
     [390, 844, 'port'],
   ]) {
     await b.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: true });
-    await b.open(`http://localhost:${port}/?debug&mode=tutorial`);
+    await b.open(`http://localhost:${port}/?dev&mode=tutorial`);
     await b.tap('[data-act="lesson"][data-id="load"]');
     for (let i = 0; i < 100 && (await b.js('__app.phase')) !== 'drive'; i++) await b.sleep(200);
     await b.tap('#lesson [data-act="demo"]');

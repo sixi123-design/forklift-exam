@@ -2,14 +2,15 @@
 // dev 서버를 스스로 띄우고 끝나면 브라우저·서버를 모두 끔. 스크린샷: %TEMP%\fk-review-shots\p6\
 // 모드마다: 열기 → (시작 점검 → 준비 끝 → 신호) → 자동 운전으로 끝내거나 실격 → 결과 → 다시 하기.
 // 배우기: 레슨 목록 → 상차 레슨 → 시범(몸 내밀기 화면) → 직접. 자유 연습: 메뉴 → 구간 다시 하기.
-// 가로 844×390 · 세로 390×844. layout-lint와 화면 숫자 검사(debug·점수표 빼고).
+// 가로 844×390 · 세로 390×844. layout-lint와 화면 숫자 검사(배점 안내 줄·레슨 번호 빼고).
+// 주소는 ?dev (검수 손잡이만, 개발자 숫자 줄 없음): 사용자가 보는 화면 그대로 찍음.
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { launch, SHOTS } from './cdp.mjs';
 
 const port = process.argv[2] ?? '5198';
-const base = `http://localhost:${port}/?debug`;
+const base = `http://localhost:${port}/?dev`;
 const DIR = join(SHOTS, 'p6');
 mkdirSync(DIR, { recursive: true });
 const LINT = readFileSync('tools/layout-lint.js', 'utf8');
@@ -48,7 +49,7 @@ try {
   // 화면 글자에 숫자 (debug 줄·결과 점수표 빼고)
   const digits = async (name) => {
     const r = await b.js(`(()=>{const w=document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); const r=[]; let n;
-      while((n=w.nextNode())){const e=n.parentElement; if(!e||e.closest('#debug,.rr-sheet,script,style')) continue; const s=getComputedStyle(e); if(s.display==='none'||s.visibility==='hidden'||e.closest('[hidden]')) continue;
+      while((n=w.nextNode())){const e=n.parentElement; if(!e||e.closest('.rr-guide,.pick-row .no,script,style')) continue; const s=getComputedStyle(e); if(s.display==='none'||s.visibility==='hidden'||e.closest('[hidden]')) continue;
       const q=e.getBoundingClientRect(); if(!q.width) continue; if(/\\d/.test(n.textContent)) r.push(n.textContent.trim());} return r.join(' / ')})()`);
     check(!r, `no digits on screen ${name}${r ? ': ' + r : ''}`);
   };
@@ -89,11 +90,15 @@ try {
     check(await waitPhase('drive'), 'free: drive right away');
     await shot(`${tag}-02-free-drive`);
     await lint('free drive');
+    await digits('free drive');
+    check((await b.js(`document.querySelector('#debug').textContent`)) === '', 'no developer line without ?debug');
+    check((await b.js(`document.querySelector('#park-st').textContent`)) === '걸림', 'parking brake state in words');
     await b.tap('#btn-menu');
     await shot(`${tag}-03-menu`);
     await lint('menu');
     await b.tap('[data-act="section"]');
     await shot(`${tag}-04-sections`);
+    await lint('sections');
     await b.tap('[data-act="from"][data-i="3"]');
     check((await phase()) === 'prep', 'free: section restart prepares');
     await shot(`${tag}-05-prep`);
@@ -109,7 +114,7 @@ try {
     check(!!fr, 'free: a run with a line touch keeps going to the end');
     check(await waitPhase('result'), 'free: result after finish');
     const freeRes = await b.js(`document.querySelector('#ov').innerText`);
-    check(!/합격/.test(freeRes) && /채점하지 않아요/.test(freeRes) && /라인 터치/.test(freeRes), 'free: no pass stamp, shows the line touch');
+    check(!/합격/.test(freeRes) && /점수를 매기지 않아요/.test(freeRes) && /시험이면 실격 · 라인 터치/.test(freeRes), 'free: no pass stamp, the line touch worded as the exam would');
     await shot(`${tag}-07-free-result`);
     await lint('free result');
     await digits('free result');
@@ -122,13 +127,19 @@ try {
     check((await phase()) === 'pick', 'menu → mode picker');
     await b.tap('[data-act="mode"][data-mode="practice"]');
     check((await phase()) === 'check', 'practice: start check first');
-    await b.sleep(400);
-    check(await b.js(`document.querySelector('[data-act="ready"]').disabled`), 'practice: ready disabled during the check');
+    await b.sleep(1500);
+    check((await b.js(`document.querySelectorAll('.ck.on').length`)) === 0, 'practice: check items start unchecked and stay so');
+    check(await b.js(`document.querySelector('[data-act="ready"]').disabled`), 'practice: ready disabled until every item is ticked');
     check((await b.js('__fk.judge.stage')) === 'ready', 'practice: no clock before the signal');
-    await b.sleep(3600);
+    await b.tap('[data-act="tick"][data-key="clothes"]');
+    await b.tap('[data-act="tick"][data-key="belt"]');
     await shot(`${tag}-08-check`);
     await lint('check');
     await digits('check');
+    await b.tap('[data-act="tick"][data-key="park"]');
+    await b.tap('[data-act="tick"][data-key="engine"]');
+    check(!(await b.js(`document.querySelector('[data-act="ready"]').disabled`)), 'practice: ready on after all four');
+    await shot(`${tag}-08b-check-done`);
     await b.tap('[data-act="ready"]');
     await shot(`${tag}-09-check-wait`);
     check(await waitPhase('drive', 4000), 'practice: signal after the hand goes up');
@@ -150,9 +161,12 @@ try {
     await b.tap('#ov [data-act="pick"]');
 
     // ---- 실제 시험: 감독관, 실격 순간 멈춤 → 불합격 결과
+    const tickAll = async () => {
+      for (const k of ['clothes', 'belt', 'park', 'engine']) await b.tap(`[data-act="tick"][data-key="${k}"]`);
+      await b.tap('[data-act="ready"]');
+    };
     await b.tap('[data-act="mode"][data-mode="exam"]');
-    await b.sleep(3700);
-    await b.tap('[data-act="ready"]');
+    await tickAll();
     check(await waitPhase('drive', 4000), 'exam: drive after signal');
     check(await b.js('!!__fk.examiner'), 'exam: examiner present');
     await b.js(`__fk.chase = true`);
@@ -166,9 +180,19 @@ try {
     check(await waitPhase('result'), 'exam: result right after the fail');
     const eres = await b.js(`document.querySelector('#ov').innerText`);
     check(/불합격/.test(eres) && /제일 고칠 것/.test(eres) && /코스대로 안 감/.test(eres), 'exam: fail stamp, fail line, one main fix');
+    check(/화물하차\s*실격/.test(eres) && !/합계|100/.test(eres), 'exam: parts in words, no total');
     await shot(`${tag}-13-exam-result`);
     await lint('exam result');
     await digits('exam result');
+    // 다시 하기: 지난 판의 실격 팔이 내려가 있어야 함 [최종 검토 I1]
+    await b.tap('#ov [data-act="retry"]');
+    check((await phase()) === 'check', 'exam: retry goes to the start check');
+    check(await b.js('__fk.examiner.people.every(p => p.raiseTarget === 0)'), 'exam retry: examiner arm lowered');
+    await tickAll();
+    check(await waitPhase('drive', 4000), 'exam retry: drive after signal');
+    await b.js('__auto({ skipBackLine: true })');
+    check(!!(await fast((s) => s.fail)), 'exam retry: fails again');
+    check(await waitPhase('result'), 'exam retry: result');
     // 이 부분 배우기 → 레슨으로 바로
     await b.tap('#ov .rr-go');
     check(await waitPhase('drive', 40000), 'exam result → lesson link opens the lesson');
@@ -185,8 +209,10 @@ try {
     await b.tap('#sheet [data-act="pick"]');
     await b.tap('[data-act="mode"][data-mode="tutorial"]');
     check((await phase()) === 'lessons', 'tutorial: lesson list');
+    check(/^\s*1\s*레버 익히기/.test(await b.js(`document.querySelector('.pick-row').innerText`)), 'lessons are numbered from one');
     await shot(`${tag}-15-lessons`);
     await lint('lessons');
+    await digits('lessons');
     await b.tap('[data-act="lesson"][data-id="load"]');
     check(await waitPhase('drive', 40000), 'lesson load ready');
     await b.tap('#lesson [data-act="demo"]');
@@ -205,8 +231,13 @@ try {
     await b.js(`document.querySelector('.hud').style.visibility='hidden'`);
     await shot(`${tag}-17b-lean-inserted-clean`);
     await b.js(`document.querySelector('.hud').style.visibility=''`);
-    for (let k = 0; k < 400 && !(await b.js('__app.tutor.cleared')); k++) await b.js('__fk.simSteps(30)');
+    let leanOff = false;
+    for (let k = 0; k < 400 && !(await b.js('__app.tutor.cleared')); k++) {
+      await b.js('__fk.simSteps(30)');
+      if (!leanOff && (await b.js('__app.tutor.step')) >= 4 && Math.abs(await b.js('__fk.v.speed')) > 0.85) leanOff = !(await b.js('__fk.lean'));
+    }
     check(await b.js('__app.tutor.cleared'), 'lesson demo clears the lesson');
+    check(leanOff, 'lean lets go by itself once the forklift drives off');
     check(await waitPhase('drive', 40000), 'after the demo: your turn');
     check(/직접/.test(await b.js(`document.querySelector('#lesson').innerText`)), 'after the demo: says it is your turn');
     await shot(`${tag}-18-lesson-your-turn`);
